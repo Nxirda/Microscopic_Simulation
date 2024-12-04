@@ -101,9 +101,10 @@ contains
         integer :: i, j
         integer :: size
 
-        real(pr) :: tmp_x, tmp_y, tmp_z
-        real(pr) :: tmp_fx, tmp_fy, tmp_fz
-        real(pr) :: dist_x, dist_y, dist_z
+        real(pr) :: tmp_x, tmp_y, tmp_z,        &
+                    tmp_fx, tmp_fy, tmp_fz,     &
+                    dist_x, dist_y, dist_z
+
         real(pr) :: r_2, r_4, r_6, r_8, r_12, r_14
 
         real(pr) :: potential   = 0.0_pr
@@ -125,6 +126,14 @@ contains
                 r_2 = dist_x*dist_x & 
                     + dist_y*dist_y &
                     + dist_z*dist_z
+                
+                if(r_2 == 0.0_pr) then 
+                    print *, "=============================================================="
+                    print *, "Warning: Considered particles are the same, skipping iteration"
+                    print *, "It would end on a division by 0"
+                    print *, "=============================================================="
+                    cycle
+                end if
 
                 r_4     = r_2 * r_2
                 r_6     = r_4 * r_2         
@@ -132,8 +141,7 @@ contains
                 r_12    = r_6 * r_6
                 r_14    = r_12 * r_2
                 
-                potential = (pow_r_14 * (1.0_pr/r_14)) &
-                          - (pow_r_8  * (1.0_pr/ r_8))
+                potential = (pow_r_14 * (1.0_pr/r_14)) - (pow_r_8  * (1.0_pr/ r_8))
                 
                 ! Gradient on X axis
                 tmp_fx = (gradient_epsilon * potential * dist_x)
@@ -143,7 +151,8 @@ contains
                 
                 ! Gradient on Z axis
                 tmp_fz = (gradient_epsilon * potential * dist_z)
-
+                
+                ! The force on j by i is the opposite of i by j
                 fx(i) = fx(i) + tmp_fx
                 fx(j) = fx(j) - tmp_fx
 
