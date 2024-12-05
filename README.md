@@ -21,3 +21,7 @@ for i=1, N
     end for
 end fo
 ```
+
+# Correction :
+Need to fix the computation of the lennard jones potential
+actually we are computing only the forces iI think
