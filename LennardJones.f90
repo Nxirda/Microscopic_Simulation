@@ -77,8 +77,7 @@ contains
     end subroutine destroy_particles
 
     ! Analytic Gradient of elementary functions uij
-    ! function gradient(size, x, y, z, fx, fy, fz) result(i)
-    function gradient(size, x, y ,z) result(i)
+    function gradient(size, x, y ,z) result(U_LJ)
         integer :: i, j, size
         
         real(pr), dimension(size), intent(in) :: x
@@ -89,15 +88,19 @@ contains
         real(pr), dimension(size) :: fy
         real(pr), dimension(size) :: fz
         
-        real(pr) :: tmp_x, tmp_y, tmp_z,        &
-                    tmp_fx, tmp_fy, tmp_fz,     &
-                    dist_x, dist_y, dist_z,     &
+        real(pr) :: tmp_x,  tmp_y,  tmp_z,  &
+                    tmp_fx, tmp_fy, tmp_fz, &
+                    dist_x, dist_y, dist_z, &
                     grad_x, grad_y, grad_z
 
-        real(pr) :: r_2, r_4, r_8, r_14
-        ! r_6, r_12
+        real(pr) :: r_2, r_4,   &   ! Usefull computation terms 
+                    r_8, r_14,  &   ! Analytical Gradient terms
+                    r_6, r_12       ! Lennard Jones potential terms 
 
-        real(pr) :: potential   = 0.0_pr
+        real(pr) :: gradient_potential 
+        real(pr) :: LJ_potential      
+        real(pr) :: U_LJ             
+
         real(pr) :: sum_fx      = 0.0_pr
         real(pr) :: sum_fy      = 0.0_pr
         real(pr) :: sum_fz      = 0.0_pr
@@ -109,6 +112,10 @@ contains
         grad_x = 0.0_pr
         grad_y = 0.0_pr
         grad_z = 0.0_pr
+        
+        gradient_potential = 0.0_pr
+        LJ_potential = 0.0_pr
+        U_LJ = 0.0_pr
 
         do i = 1, size
            
@@ -140,25 +147,30 @@ contains
                 !end if
                 
                 ! Distances to the power precised (might rename)
-                ! r_6     = r_4 * r_2         
-                ! r_12    = r_6 * r_6
-                r_4     = r_2 * r_2
-                r_8     = r_4 * r_4
-                r_14    = r_8 * r_4 * r_2
                 
-                potential = (pow_r_14 * (1.0_pr/r_14))  & 
-                          - (pow_r_8  * (1.0_pr/ r_8))
+                r_4     = r_2   * r_2
+                r_6     = r_4   * r_2         
+                r_8     = r_4   * r_4
+                r_12    = r_6   * r_6
+                r_14    = r_12  * r_2
+                 
+                ! Lennard Jones term
+                LJ_potential    = (pow_r_12 * (1.0_pr/r_12))  & 
+                                - 2 * (pow_r_6  * (1.0_pr/ r_6))
+              
+                LJ_potential = epsilon * LJ_potential
                 
-                potential = gradient_epsilon * potential
+                U_LJ = U_LJ + LJ_potential
+
+                ! Gradient terms
+                 gradient_potential  = (pow_r_14 * (1.0_pr/r_14))  & 
+                                     - (pow_r_8  * (1.0_pr/ r_8))
                 
-                ! Gradient on X axis
-                grad_x = potential * dist_x
+                gradient_potential = gradient_epsilon * gradient_potential
                 
-                ! Gradient on Y axis
-                grad_y = potential * dist_y
-                
-                ! Gradient on Z axis
-                grad_z = potential * dist_z
+                grad_x = gradient_potential * dist_x
+                grad_y = gradient_potential * dist_y
+                grad_z = gradient_potential * dist_z
                 
                 ! We could accumulate res here and in this case
                 ! we would have 0.000000 every time
@@ -179,19 +191,21 @@ contains
                 
             end do
              
-            sum_fx = sum_fx + tmp_fx ! fx(i) 
-            sum_fy = sum_fy + tmp_fy ! fy(i) 
-            sum_fz = sum_fz + tmp_fz ! fz(i) 
+            sum_fx = sum_fx + tmp_fx
+            sum_fy = sum_fy + tmp_fy
+            sum_fz = sum_fz + tmp_fz
             
             fx(i) = fx(i) + tmp_fx
             fy(i) = fy(i) + tmp_fy
             fz(i) = fz(i) + tmp_fz
         end do
-        
+
+        U_LJ = 4 * U_LJ
         print *, "Sum of the forces on x axis", sum_fx
         print *, "Sum of the forces on y axis", sum_fy
         print *, "Sum of the forces on z axis", sum_fz
         print *, "Total sum of the forces    ", sum_fx + sum_fy + sum_fz
+        print *, "Lennard Jones potential    ", U_LJ
     end function gradient
 
 end module LennardJones_settings
@@ -201,17 +215,19 @@ program Lennard_Jones
     use LennardJones_settings
     implicit none
 
-    integer :: size
+    real(pr) :: res
     
     character(len=100) :: filename
     character(len=100) :: size_str
 
     integer :: N_particles_local 
     integer :: N_particles_global = 1000
+    
+    integer :: t_1, t_2, t_elapsed
 
     if (command_argument_count() /= 2) then
         print *, "Error : Invalid argument size."
-        print *, "Usage is ./prog <n>"
+        print *, "Usage is ./prog <config file> <n>"
         stop
     end if
 
@@ -226,9 +242,14 @@ program Lennard_Jones
     endif
     
     call init_particles(trim(filename),  N_particles_local)
-        
+     
     ! Sim step loop ?
-    size = gradient(N_particles_local, x, y, z)    
+    call system_clock(count=t_1)
+    res = gradient(N_particles_local, x, y, z)    
+    call system_clock(count=t_2)
+    t_elapsed = t_2 - t_1
+
+    print *, t_elapsed, 'microseconds for sequential version'
 
     call destroy_particles
 
