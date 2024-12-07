@@ -22,6 +22,7 @@ for i=1, N
 end fo
 ```
 
-# Correction :
-Need to fix the computation of the lennard jones potential
-actually we are computing only the forces iI think
+1                   2
+pow_r_12/r_12 - pow_r_6/r_6
+
+forces : 1 * (pow_r_2/r_2) - 2 * (pow_r_2/r_2)
