@@ -10,7 +10,8 @@ module LennardJones_settings
     ! Constants
     real(pr), parameter :: r  = 3.0_pr
     real(pr), parameter :: epsilon = 0.2_pr
-    real(pr), parameter :: gradient_epsilon = -48.0_pr * epsilon
+    real(pr), parameter :: epsilon_forces = -48.0_pr * epsilon
+    real(pr), parameter :: LJ_const = 4.0_pr
 
     real(pr), parameter :: pow_r_2     = r * r
     
@@ -76,44 +77,35 @@ contains
         integer :: i, j, size
        
         ! Give the size to the function for vecto
-        real(pr), dimension(size), intent(in) :: x
-        real(pr), dimension(size), intent(in) :: y
-        real(pr), dimension(size), intent(in) :: z
-
-        real(pr), dimension(size) :: fx
-        real(pr), dimension(size) :: fy
-        real(pr), dimension(size) :: fz
+        real(pr), dimension(size), intent(in) :: x, y, z
+        real(pr), dimension(size) :: fx, fy, fz
         
-        real(pr) :: tmp_x,  tmp_y,  tmp_z,  &
-                    tmp_fx, tmp_fy, tmp_fz, &
-                    dist_x, dist_y, dist_z, &
+        real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
+                    tmp_fx, tmp_fy, tmp_fz,     &
+                    dist_x, dist_y, dist_z,     &
                     grad_x, grad_y, grad_z
 
-        real(pr) :: r_2 ! Squared distance
+        real(pr) :: r_2                             ! Squared distance
 
-        real(pr) :: gradient_potential 
-        real(pr) :: LJ_potential      
-        real(pr) :: U_LJ             
+        real(pr) :: U_LJ                            
+        real(pr) :: gradient_potential  
 
-        real(pr) :: potential_12, potential_6,  &   ! terms for LJ term
-                    potential_14, potential_8,  &   ! terms for Gradient
-                    potential_2                     ! base value (memoize)
-
-        real(pr) :: sum_fx      = 0.0_pr
-        real(pr) :: sum_fy      = 0.0_pr
-        real(pr) :: sum_fz      = 0.0_pr
-       
+        real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
+                    potential_14, potential_8,  &   ! Terms for Gradient
+                    potential_2                     ! Base value (memoize)
+        
+        ! Terms to sum the values up, not necessary for the computation
+        real(pr) :: sum_fx = 0.0_pr
+        real(pr) :: sum_fy = 0.0_pr
+        real(pr) :: sum_fz = 0.0_pr
+        
+        ! Set up forces to be 0
         fx = 0.0_pr
         fy = 0.0_pr
         fz = 0.0_pr
-
-        grad_x = 0.0_pr
-        grad_y = 0.0_pr
-        grad_z = 0.0_pr
         
-        gradient_potential = 0.0_pr
-        LJ_potential = 0.0_pr
-        U_LJ = 0.0_pr
+        U_LJ                = 0.0_pr
+        gradient_potential  = 0.0_pr
 
         do i = 1, size
            
@@ -124,7 +116,7 @@ contains
             tmp_fx = fx(i)
             tmp_fy = fy(i)
             tmp_fz = fz(i)
-
+            
             do j = i+1, size
 
                 dist_x = tmp_x - x(j) 
@@ -136,56 +128,46 @@ contains
                     + dist_y * dist_y   &
                     + dist_z * dist_z
                 
-                !if(r_2 == 0.0_pr) then 
-                !    print *, "=============================================================="
-                !    print *, "Warning: Considered particles are the same, skipping iteration"
-                !    print *, "It would end on a division by 0"
-                !    print *, "=============================================================="
-                !    cycle
-                !end if
+                if(r_2 == 0.0_pr) then 
+                    print *, "=============================================================="
+                    print *, "Warning: Considered particles are the same, skipping iteration"
+                    print *, "It would end on a division by 0"
+                    print *, "=============================================================="
+                    cycle
+                end if
                 
-                ! Distances to the power precised (might rename)
+                ! (r*/r_ij) to the power precised (might rename)
                 potential_2     = pow_r_2 * (1.0_pr/r_2)
                 potential_6     = potential_2   * potential_2 * potential_2
                 potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
                 potential_14    = potential_12  * potential_2
-                 
+
                 ! Lennard Jones term
-                LJ_potential = epsilon * (potential_12 - 2 * potential_6) 
+                U_LJ = U_LJ + (epsilon * (potential_12 - 2 * potential_6))
 
                 ! Gradient terms
                 gradient_potential = potential_14 - potential_8 
-                gradient_potential = gradient_epsilon * gradient_potential
+                gradient_potential = epsilon_forces * gradient_potential
                 
                 grad_x = gradient_potential * dist_x
                 grad_y = gradient_potential * dist_y
                 grad_z = gradient_potential * dist_z
-                
+    
+                ! Accumulate the forces
+                tmp_fx = tmp_fx + grad_x
+                tmp_fy = tmp_fy + grad_y
+                tmp_fz = tmp_fz + grad_z  
+
                 ! The force on j by i is the opposite of i by j
-                ! Necessary stores I think
                 fx(j) = fx(j) - grad_x
                 fy(j) = fy(j) - grad_y
                 fz(j) = fz(j) - grad_z
-
-                ! Accumulate in the LJ term (U_LJ)
-                U_LJ = U_LJ + LJ_potential
-
-                ! accumulate the forces
-                tmp_fx = tmp_fx + grad_x
-                tmp_fy = tmp_fy + grad_y
-                tmp_fz = tmp_fz + grad_z      
-
-                ! We could accumulate res here and in this case
-                ! we would have 0.000000 every time
-                ! if we do it as I did at the end of the loop
-                ! as we are using floats operations are not 
-                ! commutative so it doesnt work ^^
             end do
         
-            fx(i) = fx(i) + tmp_fx
-            fy(i) = fy(i) + tmp_fy
-            fz(i) = fz(i) + tmp_fz
+            fx(i) = tmp_fx
+            fy(i) = tmp_fy
+            fz(i) = tmp_fz
 
             sum_fx = sum_fx + tmp_fx
             sum_fy = sum_fy + tmp_fy
@@ -193,12 +175,14 @@ contains
         end do
         
         ! Update by the factor 4 that we need in LJ term
-        U_LJ = 4 * U_LJ
+        U_LJ = LJ_const * U_LJ
+        print *, "============================================================="
         print *, "Sum of the forces on x axis", sum_fx
         print *, "Sum of the forces on y axis", sum_fy
         print *, "Sum of the forces on z axis", sum_fz
         print *, "Total sum of the forces    ", sum_fx + sum_fy + sum_fz
         print *, "Lennard Jones potential    ", U_LJ
+        print *, "============================================================="
     end function gradient
 
 end module LennardJones_settings
