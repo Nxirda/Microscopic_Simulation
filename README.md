@@ -12,17 +12,5 @@ Type is ignored here
 
 # Computation
 
-We have the Lennard Jones formula : 
-
-```f90
-for i=1, N
-    for j = i+1, N
-        U_ij
-    end for
-end fo
-```
-
-1                   2
-pow_r_12/r_12 - pow_r_6/r_6
-
-forces : 1 * (pow_r_2/r_2) - 2 * (pow_r_2/r_2)
+The current implementation isnt definitive and is based on the 
+formula we were given in a Lab 3. 
