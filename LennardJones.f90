@@ -131,9 +131,9 @@ contains
                     potential_2                     ! Base value (memoize)
         
         ! Terms to sum the values up, not necessary for the computation
-        real(pr) :: sum_fx = 0.0_pr
-        real(pr) :: sum_fy = 0.0_pr
-        real(pr) :: sum_fz = 0.0_pr
+        real(pr) :: sum_fx 
+        real(pr) :: sum_fy
+        real(pr) :: sum_fz 
         
         ! Set up forces to be 0
         fx                  = 0.0_pr
@@ -141,6 +141,10 @@ contains
         fz                  = 0.0_pr 
         U_LJ                = 0.0_pr
         gradient_potential  = 0.0_pr
+    
+        sum_fx = 0.0_pr
+        sum_fy = 0.0_pr
+        sum_fz = 0.0_pr
 
         do i = 1, size
            
@@ -179,7 +183,7 @@ contains
                 potential_14    = potential_12  * potential_2
 
                 ! Lennard Jones term | (epsilon *) have been factorized
-                U_LJ = U_LJ + (potential_12 - 2 * potential_6)
+                U_LJ = U_LJ + (potential_12 - 2.0_pr * potential_6)
 
                 ! Gradient terms
                 gradient_potential = potential_14 - potential_8 
@@ -209,7 +213,7 @@ contains
             sum_fz = sum_fz + tmp_fz
         end do
         
-        ! Update by the factor 4 that we need in LJ term
+        ! Update by the factor 4 that we need in LJ term (Lab 3 formula)
         U_LJ = ((LJ_const*epsilon)/2.0_pr) * U_LJ
         print *, "============================================================="
         print *, "Sum of the forces on x axis", sum_fx
@@ -226,7 +230,7 @@ contains
     function gradient_test(size, x, y ,z) result(U_LJ)
         integer, intent(in) :: size
         integer :: i, j
-        real(pr) :: r_2 = 0.0_pr                            ! Squared distance
+        real(pr) :: r_2 ! Squared distance
         
         ! Give the size to the function for vecto
         real(pr), dimension(size), intent(in) :: x, y, z
@@ -359,7 +363,8 @@ program Lennard_Jones
     character(len=100) :: size_str
 
     integer :: N_particles_local 
-    integer :: N_particles_global = 1000
+    integer :: N_particles_global 
+    N_particles_global = 1000
     
     integer :: t_1, t_2, t_elapsed
 
