@@ -14,10 +14,11 @@ module LennardJones_settings
     real(pr), parameter :: pow_r_2  = r * r
     
     ! Cut off radius
-    real(pr), parameter :: r_cut = 10.0
+    real(pr), parameter :: r_cut = 10.0_pr
+    real(pr), parameter :: pow_r_cut_2 = r_cut * r_cut
     
     ! Periodic conditions
-    real(pr), parameter :: L = 42.0  ! Size of the box for periodic cond
+    real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
     integer, parameter :: N_sym = 27 ! Number of translation vectors (3D grid)
     integer, parameter :: dims = 3
     
@@ -25,34 +26,34 @@ module LennardJones_settings
     ! See how to generate that at compile time without hard writing it because
     ! what a pain lol
     real(pr), parameter, dimension(dims, N_sym) :: translations &
-    = reshape([ real(pr) :: &
-            0,0,0,          &
-            0,0,1,          &
-            0,0,-1,         &   
-            0,1,0,          &
-            0,-1,0,         &
-            0,1,1,          &
-            0,1,-1,         &
-            0,-1, -1,       &
-            0,-1,1,         &
-            1,0,0,          &
-            1,0,1,          &
-            1,0,-1,         &
-            1,1,1,          &
-            1,1,-1,         &
-            1, -1, -1,      &
-            1,-1,1,         &
-            1,-1,0,         &
-            1,1,0,          &
-            -1,0,0,         &
-            -1, 0,1,        &
-            -1, 0, -1,      &
-            -1,1,1,         &
-            -1,1,-1,        &
-            -1,-1,-1,       &
-            -1,-1,1,        &
-            -1,-1,0,        &
-            -1,1,0          ], [dims, N_sym ])
+    = reshape([ real(pr) ::     &
+            0,  0,  0,          &
+            0,  0,  1,          &
+            0,  0, -1,          &   
+            0,  1,  0,          &
+            0, -1,  0,          &
+            0,  1,  1,          &
+            0,  1, -1,          &
+            0, -1, -1,          &
+            0, -1,  1,          &
+            1,  0,  0,          &
+            1,  0,  1,          &
+            1,  0, -1,          &
+            1,  1,  1,          &
+            1,  1, -1,          &
+            1, -1, -1,          &
+            1, -1,  1,          &
+            1, -1,  0,          &
+            1,  1,  0,          &
+           -1,  0,  0,          & 
+           -1,  0,  1,          &
+           -1,  0, -1,          &
+           -1,  1,  1,          &
+           -1,  1, -1,          &
+           -1, -1, -1,          &
+           -1, -1,  1,          &
+           -1, -1,  0,          &
+           -1,  1,  0           ], [dims, N_sym ]) * L
 
     ! Arrays for the data (could probably be wrapped in a type)
     real(pr), allocatable, dimension(:) :: x
@@ -214,7 +215,7 @@ contains
         end do
         
         ! Update by the factor 4 that we need in LJ term (Lab 3 formula)
-        U_LJ = ((LJ_const*epsilon)/2.0_pr) * U_LJ
+        U_LJ = (LJ_const*epsilon) * U_LJ
         print *, "============================================================="
         print *, "Sum of the forces on x axis", sum_fx
         print *, "Sum of the forces on y axis", sum_fy
@@ -227,6 +228,7 @@ contains
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     
     ! Analytic Gradient of elementary functions uij
+    ! This version is using the wrap around method
     function gradient_test(size, x, y ,z) result(U_LJ)
         integer, intent(in) :: size
         integer :: i, j
@@ -279,17 +281,22 @@ contains
                 dist_y = tmp_y - y(j) ! -> same
                 dist_z = tmp_z - z(j) ! -> same
 
+                dist_x = dist_x - nint(dist_x / L) * L
+                dist_y = dist_y - nint(dist_y / L) * L
+                dist_z = dist_z - nint(dist_z / L) * L
+                
                 ! Compute squared distance between 2 particles
                 r_2 = dist_x * dist_x   & 
                     + dist_y * dist_y   &
                     + dist_z * dist_z
-                
-                if(r_2 <= 0.0_pr) then 
+               
+                !print *, r_2, pow_r_cut_2
+                if((r_2 <= 0.0_pr).OR.(r_2 > pow_r_cut_2)) then
                     cycle
                 end if
                 
                 ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = pow_r_2 * (1.0_pr/r_2)
+                potential_2     = pow_r_2       * (1.0_pr/r_2)
                 potential_6     = potential_2   * potential_2 * potential_2
                 potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
@@ -324,31 +331,173 @@ contains
             sum_fx = sum_fx + tmp_fx
             sum_fy = sum_fy + tmp_fy
             sum_fz = sum_fz + tmp_fz
-
         end do
-        
+       
+        U_LJ = (LJ_const * epsilon) * U_LJ
         print *, "============================================================="
         print *, "Sum of the forces on x axis", sum_fx
         print *, "Sum of the forces on y axis", sum_fy
         print *, "Sum of the forces on z axis", sum_fz
         print *, "Total sum of the forces    ", sum_fx + sum_fy + sum_fz
+        print *, "Lennard Jones potential    ", U_LJ
         print *, "============================================================="
     end function gradient_test
 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!    
+    ! Analytic Gradient of elementary functions uij
+    ! This version is using the translation vector method
+    function gradient_translation(size, x, y ,z, off_x, off_y, off_z, &
+                                        sum_fx, sum_fy, sum_fz, cut_off_radius) & 
+    result(U_LJ)
+        integer, intent(in) :: size
+        logical, intent(in) :: cut_off_radius
+        integer :: i, j
+        real(pr) :: r_2 ! Squared distance
+        
+        ! 
+        real(pr), intent(in) :: off_x, off_y, off_z
 
-    subroutine periodic(size)
+        ! Give the size to the function for vecto
+        real(pr), dimension(size), intent(in) :: x, y, z
+        real(pr), dimension(size) :: fx, fy, fz
+        
+        real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
+                    tmp_fx, tmp_fy, tmp_fz,     &
+                    dist_x, dist_y, dist_z,     &
+                    grad_x, grad_y, grad_z
+
+        real(pr) :: U_LJ, gradient_potential              
+        real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
+                    potential_14, potential_8,  &   ! Terms for Gradient
+                    potential_2                     ! Base value (memoize)
+        
+        ! Terms to sum the values up, not necessary for the computation
+        real(pr) :: sum_fx 
+        real(pr) :: sum_fy
+        real(pr) :: sum_fz
+        
+        ! Set up forces to be 0
+        fx                  = 0.0_pr
+        fy                  = 0.0_pr
+        fz                  = 0.0_pr 
+        U_LJ                = 0.0_pr
+        gradient_potential  = 0.0_pr
+        
+        ! Set sum to 0 
+        !sum_fx = 0.0_pr
+        !sum_fy = 0.0_pr
+        !sum_fz = 0.0_pr
+        
+        do i = 1, size
+           
+            tmp_x = x(i)
+            tmp_y = y(i)
+            tmp_z = z(i)
+
+            tmp_fx = fx(i)
+            tmp_fy = fy(i)
+            tmp_fz = fz(i)
+            
+            do j = i+1, size
+
+                dist_x = tmp_x - (x(j) + off_x) 
+                dist_y = tmp_y - (y(j) + off_y) 
+                dist_z = tmp_z - (z(j) + off_z) 
+
+                ! Compute squared distance between 2 particles
+                r_2 = dist_x * dist_x   & 
+                    + dist_y * dist_y   &
+                    + dist_z * dist_z
+               
+                !print *, r_2, pow_r_cut_2
+                if((r_2 <= 0.0_pr).OR.( &
+                   (r_2 > pow_r_cut_2).AND.(cut_off_radius))) then
+                    cycle
+                end if
+                
+                ! (r*/r_ij) to the power precised (might rename)
+                potential_2     = pow_r_2       * (1.0_pr/r_2)
+                potential_6     = potential_2   * potential_2 * potential_2
+                potential_8     = potential_6   * potential_2
+                potential_12    = potential_6   * potential_6
+                potential_14    = potential_12  * potential_2
+
+                ! Lennard Jones term
+                U_LJ = U_LJ + (potential_12 - 2.0_pr * potential_6)
+
+                ! Gradient terms
+                gradient_potential = potential_14 - potential_8 
+                gradient_potential = epsilon_forces * gradient_potential
+                
+                grad_x = gradient_potential * dist_x
+                grad_y = gradient_potential * dist_y
+                grad_z = gradient_potential * dist_z
+                    
+                ! Accumulate the forces
+                tmp_fx = tmp_fx + grad_x
+                tmp_fy = tmp_fy + grad_y
+                tmp_fz = tmp_fz + grad_z  
+
+                ! The force on j by i is the opposite of i by j
+                fx(j) = fx(j) - grad_x
+                fy(j) = fy(j) - grad_y
+                fz(j) = fz(j) - grad_z
+            end do
+            
+            fx(i) = tmp_fx
+            fy(i) = tmp_fy
+            fz(i) = tmp_fz
+
+            sum_fx = sum_fx + tmp_fx
+            sum_fy = sum_fy + tmp_fy
+            sum_fz = sum_fz + tmp_fz
+        end do 
+    end function gradient_translation
+
+    !
+    subroutine periodic_translate(size, cut_off_flag)
         real(pr) :: U 
         integer, intent(in) :: size
         integer :: i_sym
-        U = 0.0_pr
-        do i_sym = 1, N_sym
+        real(pr) :: off_x, off_y, off_z
+        real(pr) :: sum_fx, sum_fy, sum_fz
+        
+        logical :: cut_off_flag
+        integer :: images
 
-            U = U + gradient_test(size,x,y,z) 
+        if(cut_off_flag) then
+            images = N_sym
+        else
+            images = 1
+        end if
+
+        U = 0.0_pr
+        sum_fx = 0.0_pr
+        sum_fy = 0.0_pr
+        sum_fz = 0.0_pr
+
+        do i_sym = 1, images ! N_sym
+            !print *, translations(:,i_sym)
+            off_x = translations(1, i_sym)
+            off_y = translations(2, i_sym)
+            off_z = translations(3, i_sym)
+            ! not getting inlined, check with nv fortan maybe ?
+            U = U + gradient_translation(size,x,y,z, off_x, off_y, off_z, &
+                                        sum_fx, sum_fy, sum_fz, cut_off_flag)
+
         end do
-       
-        U = ((LJ_const * epsilon)/2.0_pr) * U
-        print *, "Final U_LJ : ", U
-    end subroutine periodic
+        
+        ! As we consider the diag maybe we dont need the factor 2 
+        U = (LJ_const * epsilon) * U
+
+        print *, "============================================================="
+        print *, "Sum of the forces on x axis", sum_fx
+        print *, "Sum of the forces on y axis", sum_fy
+        print *, "Sum of the forces on z axis", sum_fz
+        print *, "Total sum of the forces    ", sum_fx + sum_fy + sum_fz
+        print *, "Lennard Jones potential    ", U
+        print *, "============================================================="
+    end subroutine periodic_translate
 
 end module LennardJones_settings
 
@@ -357,16 +506,16 @@ program Lennard_Jones
     use LennardJones_settings
     implicit none
 
-    real(pr) :: res
+    real(pr) :: res 
+    integer :: t_1, t_2, t_elapsed
     
     character(len=100) :: filename
     character(len=100) :: size_str
 
     integer :: N_particles_local 
-    integer :: N_particles_global 
+    integer :: N_particles_global
     N_particles_global = 1000
     
-    integer :: t_1, t_2, t_elapsed
 
     if (command_argument_count() /= 2) then
         print *, "Error : Invalid argument size."
@@ -386,15 +535,40 @@ program Lennard_Jones
     
     call init_particles(trim(filename),  N_particles_local)
 
+    print *, "Naive version :"
     ! Sim step loop ?
     call system_clock(count=t_1)
     res = gradient(N_particles_local, x, y, z)    
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
-
     print *, t_elapsed, 'microseconds for sequential version'
+    print *
 
-    call periodic(N_particles_local)
+    print *, "Periodic with translation vectors :"
+    print *, "Cut off radius and translation vectors deactivated"
+    call system_clock(count=t_1)
+    call periodic_translate(N_particles_local, .false.)
+    call system_clock(count=t_2)
+    t_elapsed = t_2 - t_1
+    print *, t_elapsed, 'microseconds for sequential version'
+    print *
+
+    print *, "Periodic with translation vectors :"
+    print *, "Cut off radius and translation vectors activated"
+    call system_clock(count=t_1)
+    call periodic_translate(N_particles_local, .true.)
+    call system_clock(count=t_2)
+    t_elapsed = t_2 - t_1
+    print *, t_elapsed, 'microseconds for sequential version'
+    print *
+
+    print *, "Periodic with wrap around :"
+    call system_clock(count=t_1)
+    res =  gradient_test(N_particles_local, x, y, z)
+    call system_clock(count=t_2)
+    t_elapsed = t_2 - t_1
+    print *, t_elapsed, 'microseconds for sequential version'
+    print *
 
     call destroy_particles
 
