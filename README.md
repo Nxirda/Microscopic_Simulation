@@ -13,4 +13,11 @@ Type is ignored here
 # Computation
 
 The current implementation isnt definitive and is based on the 
-formula we were given in a Lab 3. 
+formula we were given in a Lab 3.
+
+# Usefull ressources : 
+
+https://fortranwiki.org/fortran/show/Keywords
+https://fortran-lang.org/en/learn/
+https://en.wikipedia.org/wiki/Lennard-Jones_potential
+https://en.wikipedia.org/wiki/Periodic_boundary_conditions

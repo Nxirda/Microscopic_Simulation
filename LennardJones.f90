@@ -17,6 +17,16 @@ module LennardJones_settings
     real(pr), parameter :: r_cut = 10.0_pr
     real(pr), parameter :: pow_r_cut_2 = r_cut * r_cut
     
+    ! Potential energy error on 1 atome :
+    ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
+    real(pr), parameter :: pi = acos(-1.0_pr) ! 2.0_pr*asin(1.O_pr) also works
+    real(pr), parameter :: rho = 1.0
+    real(pr), parameter :: delta_U = 16.0_pr * pi * rho * epsilon   & 
+                                    * (1.0_pr/ (9 * (r_cut ** 9))   &
+                                    - 2.0_pr/ (3 * (r_cut ** 3)))   
+    ! powers are ok here, computed at compile time normally
+
+
     ! Periodic conditions
     real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
     integer, parameter :: N_sym = 27 ! Number of translation vectors (3D grid)
@@ -64,6 +74,8 @@ contains
     
     ! Allocate and fill data structure
     subroutine init_particles(filename, size) 
+        use, intrinsic :: iso_fortran_env, only: stderr => error_unit, stdout => output_unit
+        
         implicit none
         integer, intent(in) :: size
         character(len=*), intent(in) :: filename
@@ -77,9 +89,19 @@ contains
         allocate(x(size))
         allocate(y(size)) 
         allocate(z(size))
+        
+        inquire (file=filename, iostat=io_stat)
+        if (io_stat /= 0) then
+            write (stderr, '("Error: input file ", a, " does not exist")') filename
+            stop
+        end if
 
         open(newunit=fd, file=filename, status="old", iostat=io_stat, action="read")
-        
+        if (io_stat /= 0) then
+            write (stderr, '("Error: Could not open input file ", a, " permission denied")') filename
+            stop
+        end if
+
         ! Skip metadata
         read(fd, *, iostat=io_stat)
         if(io_stat /= 0) then
@@ -111,6 +133,20 @@ contains
         deallocate(y)
         deallocate(z)
     end subroutine destroy_particles
+    
+    ! simple helper function
+    subroutine print_results(sum_fx, sum_fy, sum_fz, U_LJ)
+        implicit none
+        real(pr), intent(in) :: sum_fx, sum_fy, sum_fz, U_LJ
+        print *, "============================================================="
+        print *, "Sum of the forces on x axis", sum_fx
+        print *, "Sum of the forces on y axis", sum_fy
+        print *, "Sum of the forces on z axis", sum_fz
+        print *, "Total sum of the forces    ", sum_fx + sum_fy + sum_fz
+        print *, "Lennard Jones potential    ", U_LJ
+        print *, "Potential energy error     ", delta_U
+        print *, "============================================================="
+    end subroutine print_results
 
     ! Analytic Gradient of elementary functions uij
     function gradient(size, x, y ,z) result(U_LJ)
@@ -216,13 +252,8 @@ contains
         
         ! Update by the factor 4 that we need in LJ term (Lab 3 formula)
         U_LJ = (LJ_const*epsilon) * U_LJ
-        print *, "============================================================="
-        print *, "Sum of the forces on x axis", sum_fx
-        print *, "Sum of the forces on y axis", sum_fy
-        print *, "Sum of the forces on z axis", sum_fz
-        print *, "Total sum of the forces    ", sum_fx + sum_fy + sum_fz
-        print *, "Lennard Jones potential    ", U_LJ
-        print *, "============================================================="
+       
+        call print_results(sum_fx, sum_fy, sum_fz, U_LJ)
     end function gradient
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -334,33 +365,31 @@ contains
         end do
        
         U_LJ = (LJ_const * epsilon) * U_LJ
-        print *, "============================================================="
-        print *, "Sum of the forces on x axis", sum_fx
-        print *, "Sum of the forces on y axis", sum_fy
-        print *, "Sum of the forces on z axis", sum_fz
-        print *, "Total sum of the forces    ", sum_fx + sum_fy + sum_fz
-        print *, "Lennard Jones potential    ", U_LJ
-        print *, "============================================================="
+
+        call print_results(sum_fx, sum_fy, sum_fz, U_LJ)
     end function gradient_test
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!    
     ! Analytic Gradient of elementary functions uij
-    ! This version is using the translation vector method
+    ! Naive but exhaustive version, made as a reference
     function gradient_translation(size, x, y ,z, off_x, off_y, off_z, &
-                                        sum_fx, sum_fy, sum_fz, cut_off_radius) & 
+                                  sum_fx, sum_fy, sum_fz, cut_off_radius) & 
     result(U_LJ)
         integer, intent(in) :: size
         logical, intent(in) :: cut_off_radius
-        integer :: i, j
-        real(pr) :: r_2 ! Squared distance
-        
         ! 
         real(pr), intent(in) :: off_x, off_y, off_z
 
+        ! Terms to sum the values up, not necessary for the computation
+        real(pr), intent(inout) :: sum_fx, sum_fy, sum_fz
+        
         ! Give the size to the function for vecto
         real(pr), dimension(size), intent(in) :: x, y, z
         real(pr), dimension(size) :: fx, fy, fz
-        
+         
+        integer :: i, j
+        real(pr) :: r_2 ! Squared distance
+
         real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
                     tmp_fx, tmp_fy, tmp_fz,     &
                     dist_x, dist_y, dist_z,     &
@@ -371,22 +400,12 @@ contains
                     potential_14, potential_8,  &   ! Terms for Gradient
                     potential_2                     ! Base value (memoize)
         
-        ! Terms to sum the values up, not necessary for the computation
-        real(pr) :: sum_fx 
-        real(pr) :: sum_fy
-        real(pr) :: sum_fz
-        
         ! Set up forces to be 0
         fx                  = 0.0_pr
         fy                  = 0.0_pr
         fz                  = 0.0_pr 
         U_LJ                = 0.0_pr
         gradient_potential  = 0.0_pr
-        
-        ! Set sum to 0 
-        !sum_fx = 0.0_pr
-        !sum_fy = 0.0_pr
-        !sum_fz = 0.0_pr
         
         do i = 1, size
            
@@ -398,7 +417,7 @@ contains
             tmp_fy = fy(i)
             tmp_fz = fz(i)
             
-            do j = i+1, size
+            do j = 1, size
 
                 dist_x = tmp_x - (x(j) + off_x) 
                 dist_y = tmp_y - (y(j) + off_y) 
@@ -439,9 +458,9 @@ contains
                 tmp_fz = tmp_fz + grad_z  
 
                 ! The force on j by i is the opposite of i by j
-                fx(j) = fx(j) - grad_x
-                fy(j) = fy(j) - grad_y
-                fz(j) = fz(j) - grad_z
+                !fx(j) = fx(j) - grad_x
+                !fy(j) = fy(j) - grad_y
+                !fz(j) = fz(j) - grad_z
             end do
             
             fx(i) = tmp_fx
@@ -464,6 +483,7 @@ contains
         
         logical :: cut_off_flag
         integer :: images
+        
 
         if(cut_off_flag) then
             images = N_sym
@@ -476,27 +496,20 @@ contains
         sum_fy = 0.0_pr
         sum_fz = 0.0_pr
 
-        do i_sym = 1, images ! N_sym
-            !print *, translations(:,i_sym)
+        do i_sym = 1, images 
+            
             off_x = translations(1, i_sym)
             off_y = translations(2, i_sym)
             off_z = translations(3, i_sym)
-            ! not getting inlined, check with nv fortan maybe ?
+            
             U = U + gradient_translation(size,x,y,z, off_x, off_y, off_z, &
                                         sum_fx, sum_fy, sum_fz, cut_off_flag)
 
         end do
         
-        ! As we consider the diag maybe we dont need the factor 2 
-        U = (LJ_const * epsilon) * U
+        U = ((LJ_const * epsilon)/2.0_pr) * U
 
-        print *, "============================================================="
-        print *, "Sum of the forces on x axis", sum_fx
-        print *, "Sum of the forces on y axis", sum_fy
-        print *, "Sum of the forces on z axis", sum_fz
-        print *, "Total sum of the forces    ", sum_fx + sum_fy + sum_fz
-        print *, "Lennard Jones potential    ", U
-        print *, "============================================================="
+        call print_results(sum_fx, sum_fy, sum_fz, U)
     end subroutine periodic_translate
 
 end module LennardJones_settings
