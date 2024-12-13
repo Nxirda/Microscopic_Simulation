@@ -19,14 +19,14 @@ module LennardJones_settings
     
     ! Potential energy error on 1 atome :
     ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
-    real(pr), parameter :: pi = acos(-1.0_pr) ! 2.0_pr*asin(1.O_pr) also works
+    real(pr), parameter :: pi = acos(-1.0_pr) ! 2.0_pr*asin(1.0_pr) also works
     real(pr), parameter :: rho = 1.0
     real(pr), parameter :: delta_U = 16.0_pr * pi * rho * epsilon   & 
                                     * (1.0_pr/ (9 * (r_cut ** 9))   &
-                                    - 2.0_pr/ (3 * (r_cut ** 3)))   
+                                    -  2.0_pr/ (3 * (r_cut ** 3)))   
     ! powers are ok here, computed at compile time normally
 
-
+    
     ! Periodic conditions
     real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
     integer, parameter :: N_sym = 27 ! Number of translation vectors (3D grid)
@@ -64,6 +64,15 @@ module LennardJones_settings
            -1, -1,  1,          &
            -1, -1,  0,          &
            -1,  1,  0           ], [dims, N_sym ]) * L
+
+
+    ! Angular momentum & molecular dynamics
+    real(pr), parameter :: dt = 0.0001_pr ! supposed to be 1 fs ?
+    real(pr), parameter :: mass = 18
+    real(pr), parameter :: CONSTANT_R = 0.00199
+    real(pr), parameter :: CONVERSION_FORCE = 0.0001_pr * 4.186_pr
+    real(pr), parameter :: ANGULAR_MOMENTUM_CONSTANT = 1.0_pr/(2.0_pr * CONVERSION_FORCE)
+    real(pr), parameter :: T0 = 300.0_pr ! Initial temp in kelvin
 
     ! Arrays for the data (could probably be wrapped in a type)
     real(pr), allocatable, dimension(:) :: x
@@ -258,6 +267,85 @@ contains
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     
+    !    
+    subroutine kinetic(size, px, py, pz) 
+        integer, intent(in) :: size
+        real(pr),dimension(size), intent(in) :: px, py, pz
+        real(pr) :: angular_momentum, T ! T is the temperature
+        integer :: i
+        integer :: Ndl
+
+        Ndl = 3 * size -3
+        angular_momentum = 0.0_pr
+
+        do i=1, size
+            angular_momentum = angular_momentum     &
+                            + (px(i) * px(i)        &
+                            +  py(i) * py(i)        &
+                            *  pz(i) * pz(i))       &
+                            * (1.0_pr/mass)
+        end do
+
+        angular_momentum = ANGULAR_MOMENTUM_CONSTANT * angular_momentum
+
+        T = (1.0_pr/(Ndl * CONSTANT_R)) * angular_momentum
+    end subroutine kinetic
+    
+    !
+    subroutine init_kinetic(size, px, py ,pz)
+        implicit none
+        integer, intent(in) :: size
+        real(pr), dimension(size), intent(inout) :: px, py ,pz
+        real(pr) :: c, s
+        integer :: i
+        real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
+        real(pr) :: RAPPORT
+        integer :: Ndl
+        real(pr) :: inv_size 
+        real(pr) :: KINETIC_INIT
+
+        KINETIC_INIT = 0.0_pr
+        Ndl = 3 * size -3
+        inv_size = 1.0_pr/size
+        ! random angular momentum
+        do i = 1, size
+                
+        end do
+
+        ! Correction term to correspond to T0
+        RAPPORT = (Ndl * CONSTANT_R * T0)/KINETIC_INIT      
+        do i=1, size
+            px(i) = RAPPORT * px(i)
+            sum_px = sum_px + px(i)
+
+            py(i) = RAPPORT * py(i)
+            sum_py = sum_py + py(i)
+
+            pz(i) = RAPPORT * pz(i)
+            sum_pz = sum_pz + pz(i)
+        end do
+
+        ! Correction based on Newton law of motion
+        do i = 1, size
+            px(i) = px(i) - sum_px * inv_size
+            py(i) = py(i) - sum_py * inv_size
+            pz(i) = pz(i) - sum_pz * inv_size 
+        end do
+
+        ! Re iteration so the angular momentum corresponds to T0
+        RAPPORT = (Ndl * CONSTANT_R * T0)/KINETIC_INIT      
+        do i=1, size
+            px(i) = RAPPORT * px(i)
+            sum_px = sum_px + px(i)
+
+            py(i) = RAPPORT * py(i)
+            sum_py = sum_py + py(i)
+
+            pz(i) = RAPPORT * pz(i)
+            sum_pz = sum_pz + pz(i)
+        end do
+    end subroutine init_kinetic 
+
     ! Analytic Gradient of elementary functions uij
     ! This version is using the wrap around method
     function gradient_test(size, x, y ,z) result(U_LJ)
@@ -306,7 +394,7 @@ contains
             tmp_fy = fy(i)
             tmp_fz = fz(i)
             
-            do j = i+1, size
+            do j = 1, size
 
                 dist_x = tmp_x - x(j) ! -> normalize in the box
                 dist_y = tmp_y - y(j) ! -> same
@@ -321,7 +409,6 @@ contains
                     + dist_y * dist_y   &
                     + dist_z * dist_z
                
-                !print *, r_2, pow_r_cut_2
                 if((r_2 <= 0.0_pr).OR.(r_2 > pow_r_cut_2)) then
                     cycle
                 end if
@@ -350,9 +437,11 @@ contains
                 tmp_fz = tmp_fz + grad_z  
 
                 ! The force on j by i is the opposite of i by j
-                fx(j) = fx(j) - grad_x
-                fy(j) = fy(j) - grad_y
-                fz(j) = fz(j) - grad_z
+                ! We cannot do that here due to the fact we are 
+                ! looking at images and not directly the j
+                !fx(j) = fx(j) - grad_x
+                !fy(j) = fy(j) - grad_y
+                !fz(j) = fz(j) - grad_z
             end do
             
             fx(i) = tmp_fx
@@ -364,7 +453,7 @@ contains
             sum_fz = sum_fz + tmp_fz
         end do
        
-        U_LJ = (LJ_const * epsilon) * U_LJ
+        U_LJ = ((LJ_const * epsilon)/2.0_pr) * U_LJ
 
         call print_results(sum_fx, sum_fy, sum_fz, U_LJ)
     end function gradient_test
@@ -456,11 +545,6 @@ contains
                 tmp_fx = tmp_fx + grad_x
                 tmp_fy = tmp_fy + grad_y
                 tmp_fz = tmp_fz + grad_z  
-
-                ! The force on j by i is the opposite of i by j
-                !fx(j) = fx(j) - grad_x
-                !fy(j) = fy(j) - grad_y
-                !fz(j) = fz(j) - grad_z
             end do
             
             fx(i) = tmp_fx

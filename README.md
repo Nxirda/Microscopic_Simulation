@@ -15,6 +15,10 @@ Type is ignored here
 The current implementation isnt definitive and is based on the 
 formula we were given in a Lab 3.
 
+Lennard Jones Energy formula :
+Forces computations :
+
+
 # Usefull ressources : 
 
 https://fortranwiki.org/fortran/show/Keywords
