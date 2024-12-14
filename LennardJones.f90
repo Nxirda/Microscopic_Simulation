@@ -6,18 +6,18 @@ module LennardJones_settings
     use precision
     implicit none  
 
-    ! Constants
+    ! Constants for Lennard Jones & forces
     real(pr), parameter :: r  = 3.0_pr
+    real(pr), parameter :: pow_r_2  = r * r
     real(pr), parameter :: epsilon = 0.2_pr
     real(pr), parameter :: epsilon_forces = -48.0_pr * epsilon
     real(pr), parameter :: LJ_const = 4.0_pr
-    real(pr), parameter :: pow_r_2  = r * r
     
     ! Cut off radius
     real(pr), parameter :: r_cut = 10.0_pr
     real(pr), parameter :: pow_r_cut_2 = r_cut * r_cut
     
-    ! Potential energy error on 1 atome :
+    ! Potential energy error on 1 molecule :
     ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
     real(pr), parameter :: pi = acos(-1.0_pr) ! 2.0_pr*asin(1.0_pr) also works
     real(pr), parameter :: rho = 1.0
@@ -25,7 +25,6 @@ module LennardJones_settings
                                     * (1.0_pr/ (9 * (r_cut ** 9))   &
                                     -  2.0_pr/ (3 * (r_cut ** 3)))   
     ! powers are ok here, computed at compile time normally
-
     
     ! Periodic conditions
     real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
@@ -72,34 +71,43 @@ module LennardJones_settings
     real(pr), parameter :: CONSTANT_R = 0.00199
     real(pr), parameter :: CONVERSION_FORCE = 0.0001_pr * 4.186_pr
     real(pr), parameter :: ANGULAR_MOMENTUM_CONSTANT = 1.0_pr/(2.0_pr * CONVERSION_FORCE)
-    real(pr), parameter :: T0 = 300.0_pr ! Initial temp in kelvin
+    real(pr), parameter :: T0 = 300.0_pr    ! Initial temp in kelvin
+    real(pr), parameter :: gamma = 0.01     ! Berendsen thermostat value
+    
+    ! Runtime parameters 
+    ! Random number generator seed
+    integer, allocatable :: seed(:)
+    integer :: n_seed
+
+    ! Number of particles in the system defined at runtime
+    integer :: N_particles          ! Number of particles to consider
+    integer :: N_df                 ! Numbers of degree of freedom (in periodic)
 
     ! Arrays for the data (could probably be wrapped in a type)
-    real(pr), allocatable, dimension(:) :: x
-    real(pr), allocatable, dimension(:) :: y
-    real(pr), allocatable, dimension(:) :: z
- 
+    real(pr), allocatable, dimension(:) ::  x, y, z     ! positions
+    real(pr), allocatable, dimension(:) :: fx,fy,fz     ! forces
+    real(pr), allocatable, dimension(:) :: px,py,pz     ! angular momentum
+     
 contains
-    
-    ! Allocate and fill data structure
-    subroutine init_particles(filename, size) 
-        use, intrinsic :: iso_fortran_env, only: stderr => error_unit, stdout => output_unit
-        
+    ! 
+    subroutine parse_file(filename, size, x, y, z)
+         use, intrinsic :: iso_fortran_env, only: stderr => error_unit, &
+                                                 stdout => output_unit
         implicit none
-        integer, intent(in) :: size
-        character(len=*), intent(in) :: filename
         
+        integer, intent(in) :: size 
+        real(pr), dimension(size), intent(inout) :: x,y,z
+
+        character(len=*), intent(in) :: filename
+         
         integer :: type
         real(pr) :: t1, t2, t3
        
         ! File infos related
         integer :: fd, i, io_stat
 
-        allocate(x(size))
-        allocate(y(size)) 
-        allocate(z(size))
-        
-        inquire (file=filename, iostat=io_stat)
+
+         inquire (file=filename, iostat=io_stat)
         if (io_stat /= 0) then
             write (stderr, '("Error: input file ", a, " does not exist")') filename
             stop
@@ -130,17 +138,36 @@ contains
             x(i) = t1
             y(i) = t2
             z(i) = t3
-
-        end do
-        
+        end do 
         close(fd)
+    end subroutine parse_file
+    
+    ! Allocate and fill data structure
+    subroutine init_particles(filename, size) 
+         character(len=*), intent(in) :: filename
+         integer, intent(in) :: size
+
+        ! Init the number of particles
+        N_particles = size
+        N_df = 3 * N_particles -3
+        
+        ! Initialize random seed
+        call random_seed(size = n_seed)
+        allocate(seed(n_seed))
+        call random_seed(get=seed)
+
+        allocate(x(size)); allocate(fx(size)); allocate(px(size))
+        allocate(y(size)); allocate(fy(size)); allocate(py(size))
+        allocate(z(size)); allocate(fz(size)); allocate(pz(size))
+        
+        call parse_file(filename, N_particles, x, y, z)
     end subroutine init_particles
 
     ! Free allocated arrays 
     subroutine destroy_particles
-        deallocate(x)
-        deallocate(y)
-        deallocate(z)
+        deallocate(x); deallocate(fx); deallocate(px)
+        deallocate(y); deallocate(fy); deallocate(py)
+        deallocate(z); deallocate(fz); deallocate(pz)
     end subroutine destroy_particles
     
     ! simple helper function
@@ -157,128 +184,14 @@ contains
         print *, "============================================================="
     end subroutine print_results
 
-    ! Analytic Gradient of elementary functions uij
-    function gradient(size, x, y ,z) result(U_LJ)
-        integer :: i, j, size
-        real(pr) :: r_2                             ! Squared distance
-        
-        ! Give the size to the function for vecto
-        real(pr), dimension(size), intent(in) :: x, y, z
-        real(pr), dimension(size) :: fx, fy, fz
-        
-        real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
-                    tmp_fx, tmp_fy, tmp_fz,     &
-                    dist_x, dist_y, dist_z,     &
-                    grad_x, grad_y, grad_z
-
-        real(pr) :: U_LJ, gradient_potential              
-        real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
-                    potential_14, potential_8,  &   ! Terms for Gradient
-                    potential_2                     ! Base value (memoize)
-        
-        ! Terms to sum the values up, not necessary for the computation
-        real(pr) :: sum_fx 
-        real(pr) :: sum_fy
-        real(pr) :: sum_fz 
-        
-        ! Set up forces to be 0
-        fx                  = 0.0_pr
-        fy                  = 0.0_pr
-        fz                  = 0.0_pr 
-        U_LJ                = 0.0_pr
-        gradient_potential  = 0.0_pr
-    
-        sum_fx = 0.0_pr
-        sum_fy = 0.0_pr
-        sum_fz = 0.0_pr
-
-        do i = 1, size
-           
-            tmp_x = x(i)
-            tmp_y = y(i)
-            tmp_z = z(i)
-
-            tmp_fx = fx(i)
-            tmp_fy = fy(i)
-            tmp_fz = fz(i)
-            
-            do j = i+1, size
-
-                dist_x = tmp_x - x(j) 
-                dist_y = tmp_y - y(j)
-                dist_z = tmp_z - z(j)
-
-                ! Compute squared distance between 2 particles
-                r_2 = dist_x * dist_x   & 
-                    + dist_y * dist_y   &
-                    + dist_z * dist_z
-                
-                if(r_2 <= 0.0_pr) then 
-                    print *, "=============================================================="
-                    print *, "Warning: Considered particles are the same, skipping iteration"
-                    print *, "It would end on a division by 0"
-                    print *, "=============================================================="
-                    cycle
-                end if
-                
-                ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = pow_r_2 * (1.0_pr/r_2)
-                potential_6     = potential_2   * potential_2 * potential_2
-                potential_8     = potential_6   * potential_2
-                potential_12    = potential_6   * potential_6
-                potential_14    = potential_12  * potential_2
-
-                ! Lennard Jones term | (epsilon *) have been factorized
-                U_LJ = U_LJ + (potential_12 - 2.0_pr * potential_6)
-
-                ! Gradient terms
-                gradient_potential = potential_14 - potential_8 
-                gradient_potential = epsilon_forces * gradient_potential
-                
-                grad_x = gradient_potential * dist_x
-                grad_y = gradient_potential * dist_y
-                grad_z = gradient_potential * dist_z
-    
-                ! Accumulate the forces
-                tmp_fx = tmp_fx + grad_x
-                tmp_fy = tmp_fy + grad_y
-                tmp_fz = tmp_fz + grad_z  
-
-                ! The force on j by i is the opposite of i by j
-                fx(j) = fx(j) - grad_x
-                fy(j) = fy(j) - grad_y
-                fz(j) = fz(j) - grad_z
-            end do
-        
-            fx(i) = tmp_fx
-            fy(i) = tmp_fy
-            fz(i) = tmp_fz
-
-            sum_fx = sum_fx + tmp_fx
-            sum_fy = sum_fy + tmp_fy
-            sum_fz = sum_fz + tmp_fz
-        end do
-        
-        ! Update by the factor 4 that we need in LJ term (Lab 3 formula)
-        U_LJ = (LJ_const*epsilon) * U_LJ
-       
-        call print_results(sum_fx, sum_fy, sum_fz, U_LJ)
-    end function gradient
-
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-    
     !    
-    subroutine kinetic(size, px, py, pz) 
-        integer, intent(in) :: size
-        real(pr),dimension(size), intent(in) :: px, py, pz
-        real(pr) :: angular_momentum, T ! T is the temperature
+    subroutine kinetic(angular_momentum, T) 
+        real(pr), intent(out) :: angular_momentum, T ! T is the temperature
         integer :: i
-        integer :: Ndl
 
-        Ndl = 3 * size -3
         angular_momentum = 0.0_pr
 
-        do i=1, size
+        do i=1, N_particles
             angular_momentum = angular_momentum     &
                             + (px(i) * px(i)        &
                             +  py(i) * py(i)        &
@@ -288,33 +201,49 @@ contains
 
         angular_momentum = ANGULAR_MOMENTUM_CONSTANT * angular_momentum
 
-        T = (1.0_pr/(Ndl * CONSTANT_R)) * angular_momentum
+        T = (1.0_pr/(N_df * CONSTANT_R)) * angular_momentum
     end subroutine kinetic
     
     !
-    subroutine init_kinetic(size, px, py ,pz)
+    subroutine init_kinetic
         implicit none
-        integer, intent(in) :: size
-        real(pr), dimension(size), intent(inout) :: px, py ,pz
+        
         real(pr) :: c, s
         integer :: i
         real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
         real(pr) :: RAPPORT
-        integer :: Ndl
         real(pr) :: inv_size 
         real(pr) :: KINETIC_INIT
+        real(pr) :: a, b
+        real(pr) :: angular_momentum, T
 
+        a = 1.0_pr
+        b = 0.5_pr
+
+        ! Not the right values
+        c = 0.0_pr
+        s = 0.0_pr
+        
         KINETIC_INIT = 0.0_pr
-        Ndl = 3 * size -3
-        inv_size = 1.0_pr/size
+        inv_size = 1.0_pr/N_particles
+
         ! random angular momentum
-        do i = 1, size
-                
+        do i = 1, N_particles
+            call random_number(c); call random_number(s)
+            px(i) = sign(a, b -s)*c
+            
+            call random_number(c); call random_number(s)
+            py(i) = sign(a, b -s)*c
+            
+            call random_number(c); call random_number(s)
+            pz(i) = sign(a, b -s)*c
         end do
 
+        call kinetic(angular_momentum, T)
+
         ! Correction term to correspond to T0
-        RAPPORT = (Ndl * CONSTANT_R * T0)/KINETIC_INIT      
-        do i=1, size
+        RAPPORT = (N_df * CONSTANT_R * T0)/angular_momentum     
+        do i=1, N_particles
             px(i) = RAPPORT * px(i)
             sum_px = sum_px + px(i)
 
@@ -326,15 +255,17 @@ contains
         end do
 
         ! Correction based on Newton law of motion
-        do i = 1, size
+        do i = 1, N_particles
             px(i) = px(i) - sum_px * inv_size
             py(i) = py(i) - sum_py * inv_size
             pz(i) = pz(i) - sum_pz * inv_size 
         end do
 
+        call kinetic(angular_momentum, T)
+
         ! Re iteration so the angular momentum corresponds to T0
-        RAPPORT = (Ndl * CONSTANT_R * T0)/KINETIC_INIT      
-        do i=1, size
+        RAPPORT = (N_df * CONSTANT_R * T0)/angular_momentum   
+        do i=1, N_particles
             px(i) = RAPPORT * px(i)
             sum_px = sum_px + px(i)
 
@@ -346,135 +277,18 @@ contains
         end do
     end subroutine init_kinetic 
 
-    ! Analytic Gradient of elementary functions uij
-    ! This version is using the wrap around method
-    function gradient_test(size, x, y ,z) result(U_LJ)
-        integer, intent(in) :: size
-        integer :: i, j
-        real(pr) :: r_2 ! Squared distance
-        
-        ! Give the size to the function for vecto
-        real(pr), dimension(size), intent(in) :: x, y, z
-        real(pr), dimension(size) :: fx, fy, fz
-        
-        real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
-                    tmp_fx, tmp_fy, tmp_fz,     &
-                    dist_x, dist_y, dist_z,     &
-                    grad_x, grad_y, grad_z
-
-        real(pr) :: U_LJ, gradient_potential              
-        real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
-                    potential_14, potential_8,  &   ! Terms for Gradient
-                    potential_2                     ! Base value (memoize)
-        
-        ! Terms to sum the values up, not necessary for the computation
-        real(pr) :: sum_fx 
-        real(pr) :: sum_fy
-        real(pr) :: sum_fz
-        
-        ! Set up forces to be 0
-        fx                  = 0.0_pr
-        fy                  = 0.0_pr
-        fz                  = 0.0_pr 
-        U_LJ                = 0.0_pr
-        gradient_potential  = 0.0_pr
-        
-        ! Set sum to 0 
-        sum_fx = 0.0_pr
-        sum_fy = 0.0_pr
-        sum_fz = 0.0_pr
-        
-        do i = 1, size
-           
-            tmp_x = x(i)
-            tmp_y = y(i)
-            tmp_z = z(i)
-
-            tmp_fx = fx(i)
-            tmp_fy = fy(i)
-            tmp_fz = fz(i)
-            
-            do j = 1, size
-
-                dist_x = tmp_x - x(j) ! -> normalize in the box
-                dist_y = tmp_y - y(j) ! -> same
-                dist_z = tmp_z - z(j) ! -> same
-
-                dist_x = dist_x - nint(dist_x / L) * L
-                dist_y = dist_y - nint(dist_y / L) * L
-                dist_z = dist_z - nint(dist_z / L) * L
-                
-                ! Compute squared distance between 2 particles
-                r_2 = dist_x * dist_x   & 
-                    + dist_y * dist_y   &
-                    + dist_z * dist_z
-               
-                if((r_2 <= 0.0_pr).OR.(r_2 > pow_r_cut_2)) then
-                    cycle
-                end if
-                
-                ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = pow_r_2       * (1.0_pr/r_2)
-                potential_6     = potential_2   * potential_2 * potential_2
-                potential_8     = potential_6   * potential_2
-                potential_12    = potential_6   * potential_6
-                potential_14    = potential_12  * potential_2
-
-                ! Lennard Jones term
-                U_LJ = U_LJ + (potential_12 - 2.0_pr * potential_6)
-
-                ! Gradient terms
-                gradient_potential = potential_14 - potential_8 
-                gradient_potential = epsilon_forces * gradient_potential
-                
-                grad_x = gradient_potential * dist_x
-                grad_y = gradient_potential * dist_y
-                grad_z = gradient_potential * dist_z
-                    
-                ! Accumulate the forces
-                tmp_fx = tmp_fx + grad_x
-                tmp_fy = tmp_fy + grad_y
-                tmp_fz = tmp_fz + grad_z  
-
-                ! The force on j by i is the opposite of i by j
-                ! We cannot do that here due to the fact we are 
-                ! looking at images and not directly the j
-                !fx(j) = fx(j) - grad_x
-                !fy(j) = fy(j) - grad_y
-                !fz(j) = fz(j) - grad_z
-            end do
-            
-            fx(i) = tmp_fx
-            fy(i) = tmp_fy
-            fz(i) = tmp_fz
-
-            sum_fx = sum_fx + tmp_fx
-            sum_fy = sum_fy + tmp_fy
-            sum_fz = sum_fz + tmp_fz
-        end do
-       
-        U_LJ = ((LJ_const * epsilon)/2.0_pr) * U_LJ
-
-        call print_results(sum_fx, sum_fy, sum_fz, U_LJ)
-    end function gradient_test
-
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!    
+    
     ! Analytic Gradient of elementary functions uij
     ! Naive but exhaustive version, made as a reference
-    function gradient_translation(size, x, y ,z, off_x, off_y, off_z, &
-                                  sum_fx, sum_fy, sum_fz, cut_off_radius) & 
+    function gradient_translation(off_x, off_y, off_z, sum_fx, sum_fy, sum_fz, &
+                                    cut_off_radius)                            &
     result(U_LJ)
-        integer, intent(in) :: size
         logical, intent(in) :: cut_off_radius
         ! 
         real(pr), intent(in) :: off_x, off_y, off_z
 
         ! Terms to sum the values up, not necessary for the computation
         real(pr), intent(inout) :: sum_fx, sum_fy, sum_fz
-        
-        ! Give the size to the function for vecto
-        real(pr), dimension(size), intent(in) :: x, y, z
-        real(pr), dimension(size) :: fx, fy, fz
          
         integer :: i, j
         real(pr) :: r_2 ! Squared distance
@@ -496,7 +310,7 @@ contains
         U_LJ                = 0.0_pr
         gradient_potential  = 0.0_pr
         
-        do i = 1, size
+        do i = 1, N_particles
            
             tmp_x = x(i)
             tmp_y = y(i)
@@ -506,7 +320,7 @@ contains
             tmp_fy = fy(i)
             tmp_fz = fz(i)
             
-            do j = 1, size
+            do j = 1, N_particles
 
                 dist_x = tmp_x - (x(j) + off_x) 
                 dist_y = tmp_y - (y(j) + off_y) 
@@ -558,9 +372,8 @@ contains
     end function gradient_translation
 
     !
-    subroutine periodic_translate(size, cut_off_flag)
+    subroutine periodic_translate(cut_off_flag)
         real(pr) :: U 
-        integer, intent(in) :: size
         integer :: i_sym
         real(pr) :: off_x, off_y, off_z
         real(pr) :: sum_fx, sum_fy, sum_fz
@@ -586,7 +399,7 @@ contains
             off_y = translations(2, i_sym)
             off_z = translations(3, i_sym)
             
-            U = U + gradient_translation(size,x,y,z, off_x, off_y, off_z, &
+            U = U + gradient_translation(off_x, off_y, off_z, &
                                         sum_fx, sum_fy, sum_fz, cut_off_flag)
 
         end do
@@ -603,7 +416,7 @@ program Lennard_Jones
     use LennardJones_settings
     implicit none
 
-    real(pr) :: res 
+    !real(pr) :: res 
     integer :: t_1, t_2, t_elapsed
     
     character(len=100) :: filename
@@ -632,19 +445,10 @@ program Lennard_Jones
     
     call init_particles(trim(filename),  N_particles_local)
 
-    print *, "Naive version :"
-    ! Sim step loop ?
-    call system_clock(count=t_1)
-    res = gradient(N_particles_local, x, y, z)    
-    call system_clock(count=t_2)
-    t_elapsed = t_2 - t_1
-    print *, t_elapsed, 'microseconds for sequential version'
-    print *
-
     print *, "Periodic with translation vectors :"
     print *, "Cut off radius and translation vectors deactivated"
     call system_clock(count=t_1)
-    call periodic_translate(N_particles_local, .false.)
+    call periodic_translate(.false.)
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
     print *, t_elapsed, 'microseconds for sequential version'
@@ -653,15 +457,7 @@ program Lennard_Jones
     print *, "Periodic with translation vectors :"
     print *, "Cut off radius and translation vectors activated"
     call system_clock(count=t_1)
-    call periodic_translate(N_particles_local, .true.)
-    call system_clock(count=t_2)
-    t_elapsed = t_2 - t_1
-    print *, t_elapsed, 'microseconds for sequential version'
-    print *
-
-    print *, "Periodic with wrap around :"
-    call system_clock(count=t_1)
-    res =  gradient_test(N_particles_local, x, y, z)
+    call periodic_translate(.true.)
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
     print *, t_elapsed, 'microseconds for sequential version'
