@@ -16,8 +16,8 @@ The current implementation isnt definitive and is based on the
 formula we were given.
 
 ### Lennard Jones Energy :
-$$ U^{LJ} = 4 * \sum_{i=1}^N \sum_{i=1}^N \epsilon^* [(\frac{r^*}{r_{ij}})^12]
-\- 2[(\frac{r^*}{r_{ij}})^6] = 4 * \sum_{i=1}^N \sum_{j>1}^N u_{ij}
+$$ 
+U^{LJ} = 4 * \sum_{i=1}^N \sum_{i=1}^N \epsilon^* [(\frac{r^*}{r_{ij}})^12] - 2[(\frac{r^*}{r_{ij}})^6] = 4 * \sum_{i=1}^N \sum_{j>1}^N u_{ij}
 $$
 
 Forces computations  :
