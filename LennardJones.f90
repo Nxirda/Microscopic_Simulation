@@ -66,7 +66,7 @@ module LennardJones_settings
 
 
     ! Angular momentum & molecular dynamics
-    real(pr), parameter :: dt = 0.0001_pr ! supposed to be 1 fs ?
+    real(pr), parameter :: dt = 1.0e-15_pr !0.0001_pr   ! supposed to be 1 fs ?
     real(pr), parameter :: mass = 18
     real(pr), parameter :: CONSTANT_R = 0.00199
     real(pr), parameter :: CONVERSION_FORCE = 0.0001_pr * 4.186_pr
@@ -167,16 +167,34 @@ contains
     end subroutine destroy_particles
     
     ! simple helper function
-    subroutine print_results(sum_fx, sum_fy, sum_fz, U_LJ)
+    subroutine print_results(U_LJ, U_K, T)
         implicit none
-        real(pr), intent(in) :: sum_fx, sum_fy, sum_fz, U_LJ
+        
+        real(pr), intent(in) :: U_LJ, U_K, T
+        integer :: i
+        real(pr) :: sum_fx, sum_fy, sum_fz, total_f
+        
+        sum_fx = 0.0_pr
+        sum_fy = 0.0_pr
+        sum_fz = 0.0_pr
+
+        do i = 1, N_particles
+            sum_fx = sum_fx + fx(i)
+            sum_fy = sum_fy + fy(i)
+            sum_fz = sum_fz + fz(i)
+        end do
+        total_f = sum_fx + sum_fy + sum_fz
+
         print *, "============================================================="
         print *, "Sum of the forces on x axis", sum_fx
         print *, "Sum of the forces on y axis", sum_fy
         print *, "Sum of the forces on z axis", sum_fz
-        print *, "Total sum of the forces    ", sum_fx + sum_fy + sum_fz
-        print *, "Lennard Jones potential    ", U_LJ
+        print *, "Total sum of the forces    ", total_f
         print *, "Potential energy error     ", delta_U
+        print *, "Lennard Jones energy       ", U_LJ
+        print *, "Kinetic energy             ", U_K
+        print *, "Sum of the energies        ", U_LJ + U_K
+        print *, "System temperature         ", T
         print *, "============================================================="
     end subroutine print_results
 
@@ -188,11 +206,11 @@ contains
         angular_momentum = 0.0_pr
 
         do i=1, N_particles
-            angular_momentum = angular_momentum     &
-                            + (px(i) * px(i)        &
-                            +  py(i) * py(i)        &
-                            *  pz(i) * pz(i))       &
-                            * (1.0_pr/mass)
+            angular_momentum = angular_momentum         &
+                            + ((px(i) * px(i)           &
+                            +  py(i) * py(i)            &
+                            *  pz(i) * pz(i))           &
+                            * (1.0_pr/mass))
         end do
 
         angular_momentum = ANGULAR_MOMENTUM_CONSTANT * angular_momentum
@@ -276,16 +294,12 @@ contains
     
     ! Analytic Gradient of elementary functions uij
     ! Naive but exhaustive version, made as a reference
-    function gradient_translation(off_x, off_y, off_z, sum_fx, sum_fy, sum_fz, &
-                                    cut_off_radius)                            &
+    function gradient_translation(off_x, off_y, off_z, cut_off_radius)  &
     result(U_LJ)
         logical, intent(in) :: cut_off_radius
         ! 
         real(pr), intent(in) :: off_x, off_y, off_z
 
-        ! Terms to sum the values up, not necessary for the computation
-        real(pr), intent(inout) :: sum_fx, sum_fy, sum_fz
-         
         integer :: i, j
         real(pr) :: r_2 ! Squared distance
 
@@ -360,19 +374,14 @@ contains
             fx(i) = tmp_fx
             fy(i) = tmp_fy
             fz(i) = tmp_fz
-
-            sum_fx = sum_fx + tmp_fx
-            sum_fy = sum_fy + tmp_fy
-            sum_fz = sum_fz + tmp_fz
         end do 
     end function gradient_translation
 
     !
-    subroutine periodic_translate(cut_off_flag)
-        real(pr) :: U 
+    subroutine periodic_translate(cut_off_flag, U)
+        real(pr), intent(out) :: U 
         integer :: i_sym
         real(pr) :: off_x, off_y, off_z
-        real(pr) :: sum_fx, sum_fy, sum_fz
         
         logical :: cut_off_flag
         integer :: images
@@ -385,9 +394,6 @@ contains
         end if
 
         U = 0.0_pr
-        sum_fx = 0.0_pr
-        sum_fy = 0.0_pr
-        sum_fz = 0.0_pr
 
         do i_sym = 1, images 
             
@@ -395,18 +401,80 @@ contains
             off_y = translations(2, i_sym)
             off_z = translations(3, i_sym)
             
-            U = U + gradient_translation(off_x, off_y, off_z, &
-                                        sum_fx, sum_fy, sum_fz, cut_off_flag)
+            U = U + gradient_translation(off_x, off_y, off_z, cut_off_flag)
 
         end do
         
         U = ((LJ_const * epsilon)/2.0_pr) * U
 
-        call print_results(sum_fx, sum_fy, sum_fz, U)
     end subroutine periodic_translate
 
+    !
     subroutine velocity_verlet
+        real(pr) :: tmp_px, tmp_fx,     &
+                    tmp_py, tmp_fy,     &
+                    tmp_pz, tmp_fz
+        real(pr) :: U_K, T, U_LJ
+        integer :: i
+        integer :: steps, n_steps
 
+        logical :: cut_off_flag
+        cut_off_flag = .true.
+
+        n_steps = 10
+        steps = 0
+        do while (steps < n_steps)
+            
+            ! Compute the forces F(t)
+            call periodic_translate(cut_off_flag, U_LJ)
+            
+            do i = 1, N_particles
+                tmp_px = px(i); tmp_fx = fx(i)
+                tmp_py = py(i); tmp_fy = fy(i)
+                tmp_pz = pz(i); tmp_fz = fz(i)
+
+                ! Update for half the time step dt
+                tmp_px = tmp_px - (1.0_pr/2.0_pr) * tmp_fx * dt
+                tmp_py = tmp_py - (1.0_pr/2.0_pr) * tmp_fy * dt
+                tmp_pz = tmp_pz - (1.0_pr/2.0_pr) * tmp_fz * dt
+
+                ! Update of the positions
+                tmp_fx = tmp_fx + tmp_px/mass * dt
+                tmp_fy = tmp_fy + tmp_py/mass * dt 
+                tmp_fz = tmp_fz + tmp_pz/mass * dt
+
+                px(i) = tmp_px; fx(i) = tmp_fx
+                py(i) = tmp_px; fy(i) = tmp_fy
+                pz(i) = tmp_pz; fz(i) = tmp_fz
+
+            end do
+            
+            ! Update the forces (F(t+dt))
+            call periodic_translate(cut_off_flag, U_LJ)
+
+            do i = 1, N_particles
+                tmp_px = px(i); tmp_fx = fx(i)
+                tmp_py = py(i); tmp_fy = fy(i)
+                tmp_pz = pz(i); tmp_fz = fz(i)
+
+                ! Re update of the angular momentum
+                tmp_px = tmp_px - (1.0_pr/2.0_pr) * tmp_fx * dt
+                tmp_py = tmp_py - (1.0_pr/2.0_pr) * tmp_fy * dt
+                tmp_pz = tmp_pz - (1.0_pr/2.0_pr) * tmp_fz * dt
+                
+                px(i) = tmp_px; 
+                py(i) = tmp_px; 
+                pz(i) = tmp_pz; 
+            end do
+
+            steps = steps +1
+
+            ! Compute total energy U
+            call periodic_translate(cut_off_flag, U_LJ)
+            ! Total angular momentum and temperature
+            call kinetic(U_K, T) 
+            call print_results(U_LJ, U_K, T)
+        end do
     end subroutine velocity_verlet
 
 end module LennardJones_settings
@@ -445,19 +513,8 @@ program Lennard_Jones
     
     call init_particles(trim(filename),  N_particles_local)
 
-    print *, "Periodic with translation vectors :"
-    print *, "Cut off radius and translation vectors deactivated"
     call system_clock(count=t_1)
-    call periodic_translate(.false.)
-    call system_clock(count=t_2)
-    t_elapsed = t_2 - t_1
-    print *, t_elapsed, 'microseconds for sequential version'
-    print *
-
-    print *, "Periodic with translation vectors :"
-    print *, "Cut off radius and translation vectors activated"
-    call system_clock(count=t_1)
-    call periodic_translate(.true.)
+    call velocity_verlet
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
     print *, t_elapsed, 'microseconds for sequential version'
