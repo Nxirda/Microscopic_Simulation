@@ -97,17 +97,13 @@ contains
         
         integer, intent(in) :: size 
         real(pr), dimension(size), intent(inout) :: x,y,z
-
         character(len=*), intent(in) :: filename
-         
         integer :: type
         real(pr) :: t1, t2, t3
-       
         ! File infos related
         integer :: fd, i, io_stat
 
-
-         inquire (file=filename, iostat=io_stat)
+        inquire (file=filename, iostat=io_stat)
         if (io_stat /= 0) then
             write (stderr, '("Error: input file ", a, " does not exist")') filename
             stop
@@ -129,7 +125,6 @@ contains
         ! Parse actual content of the file
         do i = 1, size
             read(fd, *, iostat=io_stat) type, t1, t2, t3
-            
             if(io_stat /= 0) then
                 print *, "Error : Could not read requested number of lines from file."
                 stop
@@ -161,6 +156,7 @@ contains
         allocate(z(size)); allocate(fz(size)); allocate(pz(size))
         
         call parse_file(filename, N_particles, x, y, z)
+        call init_kinetic
     end subroutine init_particles
 
     ! Free allocated arrays 
@@ -408,6 +404,10 @@ contains
 
         call print_results(sum_fx, sum_fy, sum_fz, U)
     end subroutine periodic_translate
+
+    subroutine velocity_verlet
+
+    end subroutine velocity_verlet
 
 end module LennardJones_settings
 
