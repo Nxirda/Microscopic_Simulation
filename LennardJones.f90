@@ -20,7 +20,7 @@ module LennardJones_settings
     ! Potential energy error on 1 molecule :
     ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
     real(pr), parameter :: pi = acos(-1.0_pr) ! 2.0_pr*asin(1.0_pr) also works
-    real(pr), parameter :: rho = 1.0
+    real(pr), parameter :: rho = 1.0_pr
     real(pr), parameter :: delta_U = 16.0_pr * pi * rho * epsilon   & 
                                     * (1.0_pr/ (9 * (r_cut ** 9))   &
                                     -  2.0_pr/ (3 * (r_cut ** 3)))   
@@ -62,17 +62,15 @@ module LennardJones_settings
            -1, -1, -1,          &
            -1, -1,  1,          &
            -1, -1,  0,          &
-           -1,  1,  0           ], [dims, N_sym ]) * L
-
+           -1,  1,  0           ], [dims, N_sym]) * L
 
     ! Angular momentum & molecular dynamics
-    real(pr), parameter :: dt = 1.0e-15_pr !0.0001_pr   ! supposed to be 1 fs ?
-    real(pr), parameter :: mass = 18
-    real(pr), parameter :: CONSTANT_R = 0.00199
+    real(pr), parameter :: dt = 1.0e-15_pr      ! 1 femto seconds
+    real(pr), parameter :: mass = 18.0_pr       ! 
+    real(pr), parameter :: CONSTANT_R = 0.00199_pr
     real(pr), parameter :: CONVERSION_FORCE = 0.0001_pr * 4.186_pr
-    real(pr), parameter :: ANGULAR_MOMENTUM_CONSTANT = 1.0_pr/(2.0_pr * CONVERSION_FORCE)
-    real(pr), parameter :: T0 = 300.0_pr    ! Initial temp in kelvin
-    real(pr), parameter :: gamma = 0.01     ! Berendsen thermostat value
+    real(pr), parameter :: T0 = 300.0_pr    ! Initial temp in kelvin 26.85°C
+    real(pr), parameter :: gamma = 0.01_pr  ! Berendsen thermostat value
     
     ! Runtime parameters 
     ! Random number generator seed
@@ -92,7 +90,7 @@ contains
     ! 
     subroutine parse_file(filename, size, x, y, z)
          use, intrinsic :: iso_fortran_env, only: stderr => error_unit, &
-                                                 stdout => output_unit
+                                                  stdout => output_unit
         implicit none
         
         integer, intent(in) :: size 
@@ -172,76 +170,112 @@ contains
         
         real(pr), intent(in) :: U_LJ, U_K, T
         integer :: i
-        real(pr) :: sum_fx, sum_fy, sum_fz, total_f
-        
-        sum_fx = 0.0_pr
-        sum_fy = 0.0_pr
-        sum_fz = 0.0_pr
+        real(pr) :: sum_fx, sum_fy, sum_fz,     &
+                    sum_px, sum_py, sum_pz,     &
+                    total_f, total_p
+                                            
+        sum_fx = 0.0_pr; sum_px = 0.0_pr
+        sum_fy = 0.0_pr; sum_py = 0.0_pr
+        sum_fz = 0.0_pr; sum_pz = 0.0_pr
 
         do i = 1, N_particles
             sum_fx = sum_fx + fx(i)
+            sum_px = sum_px + px(i)
+
             sum_fy = sum_fy + fy(i)
+            sum_py = sum_py + py(i)
+
             sum_fz = sum_fz + fz(i)
+            sum_pz = sum_pz + pz(i)
         end do
+
         total_f = sum_fx + sum_fy + sum_fz
+        total_p = sum_px + sum_py + sum_pz
 
         print *, "============================================================="
-        print *, "Sum of the forces on x axis", sum_fx
-        print *, "Sum of the forces on y axis", sum_fy
-        print *, "Sum of the forces on z axis", sum_fz
-        print *, "Total sum of the forces    ", total_f
-        print *, "Potential energy error     ", delta_U
-        print *, "Lennard Jones energy       ", U_LJ
-        print *, "Kinetic energy             ", U_K
+        print *, "Sum of the forces on x axis"  , sum_fx
+        print *, "Sum of the forces on y axis"  , sum_fy
+        print *, "Sum of the forces on z axis"  , sum_fz
+        print *, "Total sum of the forces    "  , total_f
+        print *, "Potential energy error     "  , delta_U
+        print *, "Lennard Jones energy       "  , U_LJ
+        print * 
+        print *, "Kinetic energy sum on x axis  ", sum_px
+        print *, "Kinetic energy sum on y axis  ", sum_py
+        print *, "Kinetic energy sum on z axis  ", sum_pz
+        print *, "Total sum of the kinetic      ", total_p
+        print *, "Kinetic energy                ", U_K
+        print *
         print *, "Sum of the energies        ", U_LJ + U_K
         print *, "System temperature         ", T
         print *, "============================================================="
     end subroutine print_results
 
-    !    
-    subroutine kinetic(angular_momentum, T) 
-        real(pr), intent(out) :: angular_momentum, T ! T is the temperature
+    ! Weird things are happening there 
+    subroutine kinetic(U_K, T) 
+        real(pr), intent(out) :: U_K, T ! T is the temperature, U_K is in joules
         integer :: i
+        real(pr) :: px_2, py_2, pz_2
+        real(pr) :: TEMP_CONSTANT
+        real(pr), parameter :: KINETIC_CONSTANT = &
+                               1.0_pr/(2.0_pr * CONVERSION_FORCE)
 
-        angular_momentum = 0.0_pr
-
+        TEMP_CONSTANT = 1.0_pr/(N_df * CONSTANT_R)
+        
+        U_K = 0.0_pr
+        T = 0.0_pr
+        
         do i=1, N_particles
-            angular_momentum = angular_momentum         &
-                            + ((px(i) * px(i)           &
-                            +  py(i) * py(i)            &
-                            *  pz(i) * pz(i))           &
-                            * (1.0_pr/mass))
+            px_2 = px(i) * px(i)
+            py_2 = py(i) * py(i)
+            pz_2 = pz(i) * pz(i)
+
+            U_K = U_K + ((px_2 + py_2 + pz_2) * (1.0_pr/mass))
         end do
 
-        angular_momentum = ANGULAR_MOMENTUM_CONSTANT * angular_momentum
-
-        T = (1.0_pr/(N_df * CONSTANT_R)) * angular_momentum
+        U_K = KINETIC_CONSTANT * U_K
+        T = TEMP_CONSTANT * U_K
     end subroutine kinetic
+    
+    !
+    subroutine Berendsen_Thermostat
+        real(pr) :: U_K, T
+        
+        call kinetic(U_K, T)
+
+        T = (T0 * 1.0_pr/T) -1
+
+        px = px + gamma * T
+        py = py + gamma * T
+        pz = pz + gamma * T
+    end subroutine Berendsen_Thermostat
     
     !
     subroutine init_kinetic
         implicit none
         
-        real(pr) :: c, s
         integer :: i
+        real(pr) :: c, s
         real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
         real(pr) :: RAPPORT
         real(pr) :: inv_size 
-        real(pr) :: KINETIC_INIT
         real(pr) :: a, b
-        real(pr) :: angular_momentum, T
+        real(pr) :: U_K, T  !U_K : Kinetic energy, T : temperature 
+
+        inv_size = 1.0_pr/N_particles
+        
+        px = 0.0_pr
+        py = 0.0_pr
+        pz = 0.0_pr
 
         a = 1.0_pr
         b = 0.5_pr
 
-        ! Not the right values
-        c = 0.0_pr
-        s = 0.0_pr
-        
-        KINETIC_INIT = 0.0_pr
-        inv_size = 1.0_pr/N_particles
+        sum_px = 0.0_pr
+        sum_py = 0.0_pr
+        sum_pz = 0.0_pr
 
-        ! random angular momentum
+        ! Assign random angular momentum
         do i = 1, N_particles
             call random_number(c); call random_number(s)
             px(i) = sign(a, b -s)*c
@@ -253,10 +287,10 @@ contains
             pz(i) = sign(a, b -s)*c
         end do
 
-        call kinetic(angular_momentum, T)
-
+        call kinetic(U_K, T)
         ! Correction term to correspond to T0
-        RAPPORT = (N_df * CONSTANT_R * T0)/angular_momentum     
+        RAPPORT = N_df * CONSTANT_R * T0/U_K  
+ 
         do i=1, N_particles
             px(i) = RAPPORT * px(i)
             sum_px = sum_px + px(i)
@@ -267,28 +301,29 @@ contains
             pz(i) = RAPPORT * pz(i)
             sum_pz = sum_pz + pz(i)
         end do
-
+      
+        sum_px = sum_px * inv_size
+        sum_py = sum_py * inv_size
+        sum_pz = sum_pz * inv_size
+        
         ! Correction based on Newton law of motion
         do i = 1, N_particles
-            px(i) = px(i) - sum_px * inv_size
-            py(i) = py(i) - sum_py * inv_size
-            pz(i) = pz(i) - sum_pz * inv_size 
+            px(i) = px(i) - sum_px
+            py(i) = py(i) - sum_py
+            pz(i) = pz(i) - sum_pz 
         end do
-
-        call kinetic(angular_momentum, T)
-
+            
+        call kinetic(U_K, T)
         ! Re iteration so the angular momentum corresponds to T0
-        RAPPORT = (N_df * CONSTANT_R * T0)/angular_momentum   
+        RAPPORT = N_df * CONSTANT_R * T0/U_K
+
         do i=1, N_particles
             px(i) = RAPPORT * px(i)
-            sum_px = sum_px + px(i)
-
             py(i) = RAPPORT * py(i)
-            sum_py = sum_py + py(i)
-
             pz(i) = RAPPORT * pz(i)
-            sum_pz = sum_pz + pz(i)
-        end do
+        end do      
+
+        call kinetic(U_K, T)
     end subroutine init_kinetic 
 
     
@@ -340,7 +375,12 @@ contains
                 r_2 = dist_x * dist_x   & 
                     + dist_y * dist_y   &
                     + dist_z * dist_z
-               
+             
+                ! dist / r_2 part for the gradient
+                dist_x = dist_x * (1.0_pr / r_2)
+                dist_y = dist_y * (1.0_pr / r_2)
+                dist_z = dist_z * (1.0_pr / r_2)
+                
                 !print *, r_2, pow_r_cut_2
                 if((r_2 <= 0.0_pr).OR.( &
                    (r_2 > pow_r_cut_2).AND.(cut_off_radius))) then
@@ -362,8 +402,8 @@ contains
                 gradient_potential = epsilon_forces * gradient_potential
                 
                 grad_x = gradient_potential * dist_x
-                grad_y = gradient_potential * dist_y
-                grad_z = gradient_potential * dist_z
+                grad_y = gradient_potential * dist_y 
+                grad_z = gradient_potential * dist_z 
                     
                 ! Accumulate the forces
                 tmp_fx = tmp_fx + grad_x
@@ -396,17 +436,14 @@ contains
         U = 0.0_pr
 
         do i_sym = 1, images 
-            
             off_x = translations(1, i_sym)
             off_y = translations(2, i_sym)
             off_z = translations(3, i_sym)
             
             U = U + gradient_translation(off_x, off_y, off_z, cut_off_flag)
-
         end do
         
         U = ((LJ_const * epsilon)/2.0_pr) * U
-
     end subroutine periodic_translate
 
     !
@@ -416,11 +453,12 @@ contains
                     tmp_pz, tmp_fz
         real(pr) :: U_K, T, U_LJ
         integer :: i
-        integer :: steps, n_steps
+        integer :: steps, n_steps, m_steps
 
         logical :: cut_off_flag
         cut_off_flag = .true.
 
+        m_steps = 5
         n_steps = 10
         steps = 0
         do while (steps < n_steps)
@@ -471,8 +509,14 @@ contains
 
             ! Compute total energy U
             call periodic_translate(cut_off_flag, U_LJ)
+            
+            if(modulo(steps, m_steps) .EQ. 0) then
+                call Berendsen_Thermostat
+            end if
+
             ! Total angular momentum and temperature
-            call kinetic(U_K, T) 
+            call kinetic(U_K, T)
+
             call print_results(U_LJ, U_K, T)
         end do
     end subroutine velocity_verlet
@@ -512,11 +556,14 @@ program Lennard_Jones
     endif
     
     call init_particles(trim(filename),  N_particles_local)
-
+    
     call system_clock(count=t_1)
+
     call velocity_verlet
+    
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
+    
     print *, t_elapsed, 'microseconds for sequential version'
     print *
 
