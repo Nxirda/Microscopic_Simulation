@@ -4,7 +4,7 @@ end module precision
 
 module LennardJones_settings
     use precision
-    use file_handler
+    use IO_handler
     implicit none  
 
     ! Constants for Lennard Jones & forces
@@ -482,40 +482,32 @@ end module LennardJones_settings
 
 ! Main program
 program Lennard_Jones
-    use file_handler
+    use CL_parser
+    use IO_handler
     use LennardJones_settings
     implicit none
          
-    !real(pr) :: res 
     integer :: t_1, t_2, t_elapsed
     
-    character(len=100) :: filename
-    character(len=100) :: size_str
-
     integer :: N_particles_local 
     integer :: N_particles_global
 
-    character(len=8) :: yeet = "Test.pdb"
+    call parse_cl
+    call init_output_file(output_file)
 
     N_particles_global = 1000
-
-    if (command_argument_count() /= 2) then
-        print *, "Error : Invalid argument size."
-        print *, "Usage is ./prog <config file> <n>"
-        stop
-    end if
-
-    call get_command_argument(1, filename)
-    call get_command_argument(2, size_str)
-
-    read(size_str, *)  N_particles_local  
+    N_particles_local = nb_particles
     
     if (N_particles_local > N_particles_global) then
-        print *, "Error : to much particles required, <n> set to :", N_particles_global
+        print *, "Error : to much particles required, now set to :", N_particles_global
         N_particles_local = N_particles_global
     endif
+
+    if (verbose) then
+        call print_infos(nb_particles, input_file, output_file)
+    end if
     
-    call init_particles(trim(filename),  N_particles_local)
+    call init_particles(input_file,  N_particles_local)
     
     call system_clock(count=t_1)
 
@@ -527,11 +519,8 @@ program Lennard_Jones
     print *, t_elapsed, 'microseconds for sequential version'
     print *
     
-    call init_output_file(yeet)
     call output_pdb(N_particles_local, 42.0_pr, 42.0_pr, 42.0_pr, 42, x, y, z)
-    !stop
     
     call destroy_particles
-
     
 end program Lennard_Jones

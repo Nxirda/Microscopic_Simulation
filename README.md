@@ -59,4 +59,5 @@ https://fortranwiki.org/fortran/show/Keywords
 https://fortran-lang.org/en/learn/  
 https://en.wikipedia.org/wiki/Lennard-Jones_potential  
 https://en.wikipedia.org/wiki/Periodic_boundary_conditions  
-https://en.wikipedia.org/wiki/Verlet_integration  
+https://en.wikipedia.org/wiki/Verlet_integration
+https://www.biostat.jhsph.edu/~iruczins/teaching/260.655/links/pdbformat.pdf

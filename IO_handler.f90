@@ -1,4 +1,4 @@
-module file_handler
+module IO_handler
     use, intrinsic :: iso_fortran_env, only: stderr => error_unit,  &
                                              stdout => output_unit, &
                                              pr     => REAL64
@@ -15,7 +15,7 @@ contains
         implicit none
         
         integer, intent(in) :: size 
-        real(pr), dimension(size), intent(inout) :: x,y,z
+        real(pr), dimension(size), intent(inout) :: x, y, z
         character(len=*), intent(in) :: filename
         integer :: type
         real(pr) :: t1, t2, t3
@@ -86,19 +86,20 @@ contains
     subroutine output_pdb(size, XDIM, YDIM, ZDIM, ITERATION, x, y, z)
         integer, intent(in) :: size 
         integer, intent(in) :: ITERATION
-        ! allocatables or so on
+
         real(pr), intent(in) :: XDIM, YDIM, ZDIM 
         real(pr), dimension(size), intent(in) :: x, y, z
+
         ! Bunch of constant required by pdb format
         ! Ugly but that s just easier if needed to change
-        character(len=*), parameter ::  CRYST = "CRYST1",   &
-                                        MODEL = "MODEL" ,   &
-                                        TER   = "TER"   ,   &
-                                        ENDMDL = "ENDMDL",  &
-                                        MRES   = "MRES" ,   &
-                                        mol_type = "C"  ,   &
-                                        ATOM     = "ATOM",  &
-                                        P       = "P"
+        character(len=*), parameter ::  CRYST       = "CRYST1",     &
+                                        MODEL       = "MODEL" ,     &
+                                        TER         = "TER"   ,     &
+                                        ENDMDL      = "ENDMDL",     &
+                                        MRES        = "MRES"  ,     &
+                                        mol_type    = "C"     ,     &
+                                        ATOM        = "ATOM"  ,     &
+                                        P           = "P"
 
         integer, parameter :: CONST_1 = 1,  & 
                               CONST_0 = 0  
@@ -122,4 +123,27 @@ contains
         write(output_fd, '(A)') ENDMDL
         flush(output_fd)
     end subroutine output_pdb
-end module file_handler
+
+    !
+    subroutine print_infos(nb_particles, input_file, output_file)
+        character(len=*), intent(in) :: input_file, output_file
+        integer :: nb_particles
+        character(len=10) :: buffer
+
+        write(buffer, '(i10)') nb_particles
+
+        write (stdout, '("Microscopic simulation")')
+        write (stdout, '("Version : 1.0.0")')
+        write (stdout, *)
+        write (stdout, '("Number of particles : ",a,"")')   trim(buffer)
+        write (stdout, '("Input  file : ",a,"")')           trim(input_file)
+        write (stdout, '("Output file : ",a,"")')           trim(output_file)
+        write (stdout, *)
+        write (stdout, '("=== Algorithms ===")')
+        write (stdout, '("Potential Energy      : Lennard Jones")')
+        write (stdout, '("Thermostat correction : Berendsen")')
+        write (stdout, '("Time step             : Velocity-Verlet")')
+        write (stdout, *)
+    end subroutine print_infos
+
+end module IO_handler
