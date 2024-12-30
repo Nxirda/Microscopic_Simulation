@@ -17,4 +17,4 @@ else ()
     message(FATAL_ERROR "Invalid Fortran compiler specified: ${FORTRAN_COMPILER}")
 endif ()
 
-add_executable(Lennard_Jones LennardJones.f90 IO_handler.f90 CL_parser.f90)
+add_executable(Lennard_Jones Simulation.f90 IO_Handler.f90 CL_Parser.f90)

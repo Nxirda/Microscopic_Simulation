@@ -1,4 +1,4 @@
-This code goal is to develop a simple microscopic scaled simulation based on the Lennard-Jones potential
+This code goal is to develop a simple microscopic simulation based on the Lennard-Jones potential
 
 # Input 
 A file containing cartesian coordinates of a particle system.
@@ -30,12 +30,8 @@ Everything is detailed in the "Equations" pdf linked to the project
 
 # Output 
 
-Total potential energy of the simulation
-Sum of the forces on each axis
-Total sum of the forces
-Total cinetic energy
-Total sum of the energies
-Temerature of the system
+PDB formatted file with the smiulation state at different time steps,
+for now informations are dumped every ten iterations
 
 ---
 

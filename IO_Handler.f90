@@ -1,19 +1,76 @@
-module IO_handler
+module IO_Handler
     use, intrinsic :: iso_fortran_env, only: stderr => error_unit,  &
                                              stdout => output_unit, &
                                              pr     => REAL64
     implicit none
     
     ! Default values
-    character(len=*), parameter :: default_input_file = "files/particules.xyz"
-    character(len=*), parameter :: default_output_file = "files/result.pdb"
-    integer :: output_fd
+    character(len=*), parameter :: default_input_file   = "../files/particule.xyz"
+    character(len=*), parameter :: default_output_file  = "../files/result.pdb"
+    integer :: output_fd, nb_lines
 
 contains
     !
+    subroutine init_input_file(filename)
+        character(len=*), intent(inout) :: filename
+        integer :: io_stat, fd
+
+        if(len_trim(filename) == 0) then
+            filename = default_input_file
+        end if
+        
+        inquire(file=filename, iostat=io_stat)
+        if(io_stat /= 0) then
+            write(stderr, '("Error: Input file ", a, " does not exist")') trim(filename)
+        end if
+        
+        !open(newunit=fd, file=filename, status="old", iostat=io_stat, &
+        !     action="read")
+        ! if(io_stat /= 0) then
+        !    write (stderr, '("Error: Could not open input file ", a, " permission denied")') trim(filename)
+        !    stop
+        ! end if
+    end subroutine init_input_file
+
+    !
+    function count_lines(filename) result(num_lines)
+        implicit none 
+        character(len=*), intent(in) :: filename
+        integer :: num_lines, fd, io_stat
+        num_lines = 0 
+        
+        inquire (file=filename, iostat=io_stat)
+        if (io_stat /= 0) then
+            write (stderr, '("Error: Input file ", a, " does not exist")') trim(filename)
+            stop
+        end if
+
+
+        open(newunit=fd, file=filename, status="old", action="read", iostat=io_stat)
+        if(io_stat /= 0) then
+            write (stderr, '("Error: Could not open file ", a, " permission denied")') trim(filename)
+            stop
+         end if
+
+        do
+            read(fd,* , iostat=io_stat)
+            if(io_stat /= 0) then
+                ! Basically EOF reached
+                if(io_stat == -1) then
+                    exit
+                else
+                    write(stderr, '("Error: Reading file ", a, " failed")') trim(filename)
+                    stop
+                end if
+            end if
+        
+        num_lines = num_lines + 1
+        end do
+    end function count_lines
+
+    !
     subroutine parse_file(filename, size, x, y, z)
         implicit none
-        
         integer, intent(in) :: size 
         real(pr), dimension(size), intent(inout) :: x, y, z
         character(len=*), intent(in) :: filename
@@ -22,31 +79,31 @@ contains
 
         ! File infos related
         integer :: fd, i, io_stat
-
+ 
         inquire (file=filename, iostat=io_stat)
         if (io_stat /= 0) then
-            write (stderr, '("Error: input file ", a, " does not exist")') filename
+            write (stderr, '("Error: input file ", a, " does not exist")') trim(filename)
             stop
         end if
 
         open(newunit=fd, file=filename, status="old", iostat=io_stat, action="read")
         if (io_stat /= 0) then
-            write (stderr, '("Error: Could not open input file ", a, " permission denied")') filename
+            write (stderr, '("Error: Could not open input file ", a, " permission denied")') trim(filename)
             stop
         end if
 
         ! Skip metadata
         read(fd, *, iostat=io_stat)
         if(io_stat /= 0) then
-            print *, "Error : File did not contain metadata header"
+            write(stderr, '("Error: file ", a, " did not contain metadata header")') trim(filename)
             stop
         end if
 
         ! Parse actual content of the file
-        do i = 1, size
+        do i=1, size
             read(fd, *, iostat=io_stat) type, t1, t2, t3
             if(io_stat /= 0) then
-                print *, "Error : Could not read requested number of lines from file."
+                 write(stderr, '("Error: Reading file", a, "")') trim(filename)
                 stop
             end if
 
@@ -65,7 +122,7 @@ contains
 
         file_status = "replace"
 
-        if(len_trim(filename) .EQ. 0) then
+        if(len_trim(filename) == 0) then
             filename = default_output_file
         end if
 
@@ -78,6 +135,10 @@ contains
 
         open(newunit=fd, file=filename, status=file_status, iostat=io_stat, &
              action="write")
+         if(io_stat /= 0) then
+            write (stderr, '("Error: Could not open output file ", a, " permission denied")') trim(filename)
+            stop
+         end if
         
         output_fd = fd
     end subroutine init_output_file
@@ -124,18 +185,19 @@ contains
         flush(output_fd)
     end subroutine output_pdb
 
+    subroutine close_output
+        close(output_fd)
+    end subroutine close_output
+
     !
     subroutine print_infos(nb_particles, input_file, output_file)
         character(len=*), intent(in) :: input_file, output_file
         integer :: nb_particles
-        character(len=10) :: buffer
-
-        write(buffer, '(i10)') nb_particles
 
         write (stdout, '("Microscopic simulation")')
         write (stdout, '("Version : 1.0.0")')
         write (stdout, *)
-        write (stdout, '("Number of particles : ",a,"")')   trim(buffer)
+        write (stdout, '("Number of particles : ",i10,"")') nb_particles
         write (stdout, '("Input  file : ",a,"")')           trim(input_file)
         write (stdout, '("Output file : ",a,"")')           trim(output_file)
         write (stdout, *)
@@ -146,4 +208,4 @@ contains
         write (stdout, *)
     end subroutine print_infos
 
-end module IO_handler
+end module IO_Handler

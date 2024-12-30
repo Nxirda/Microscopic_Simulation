@@ -1,9 +1,9 @@
-module precision
+module Precision
   use, intrinsic :: iso_fortran_env, only: pr => REAL64
-end module precision
+end module Precision
 
-module LennardJones_settings
-    use precision
+module Simulation_Settings
+    use Precision
     use IO_handler
     implicit none  
 
@@ -92,21 +92,32 @@ contains
 
     ! Allocate and fill data structure
     subroutine init_particles(filename, size) 
-         character(len=*), intent(in) :: filename
+         character(len=*), intent(inout) :: filename
          integer, intent(in) :: size
+         integer :: max_particles
 
-        ! Init the number of particles
         N_particles = size
+
+        call init_input_file(filename)
+        max_particles = count_lines(filename) -1 ! -1 because of header 
+
+        if (N_particles > max_particles)  then
+            write(stderr, '("Error: Invalid number of particles specified, reset to max particles available : ", i10, "")') max_particles
+            N_particles = max_particles
+        else if (N_particles < 0) then ! Handle parser base value
+            N_particles = max_particles
+        endif
+
         N_df = 3 * N_particles -3
-        
+
         ! Initialize random seed
         call random_seed(size = n_seed)
         allocate(seed(n_seed))
         call random_seed(get=seed)
 
-        allocate(x(size)); allocate(fx(size)); allocate(px(size))
-        allocate(y(size)); allocate(fy(size)); allocate(py(size))
-        allocate(z(size)); allocate(fz(size)); allocate(pz(size))
+        allocate(x(N_particles)); allocate(fx(N_particles)); allocate(px(N_particles))
+        allocate(y(N_particles)); allocate(fy(N_particles)); allocate(py(N_particles))
+        allocate(z(N_particles)); allocate(fz(N_particles)); allocate(pz(N_particles))
         
         call parse_file(filename, N_particles, x, y, z)
         call init_kinetic
@@ -165,6 +176,9 @@ contains
         print *, "System temperature         ", T
         print *, "============================================================="
     end subroutine print_results
+
+
+!===============================================================================
 
     ! Weird things are happening there 
     subroutine kinetic(U_K, T) 
@@ -404,19 +418,22 @@ contains
     end subroutine periodic_translate
 
     !
-    subroutine velocity_verlet
+    subroutine velocity_verlet(n_steps, m_steps, cut_off_flag)
+        implicit none
+        integer, intent(in) :: n_steps, m_steps
+        logical, intent(in) :: cut_off_flag
+        
+        integer :: steps, i
+        real(pr) :: U_K, T, U_LJ
         real(pr) :: tmp_px, tmp_fx,     &
                     tmp_py, tmp_fy,     &
                     tmp_pz, tmp_fz
-        real(pr) :: U_K, T, U_LJ
-        integer :: i
-        integer :: steps, n_steps, m_steps
 
-        logical :: cut_off_flag
-        cut_off_flag = .true.
+        !cut_off_flag = .true.
 
-        m_steps = 5
-        n_steps = 10
+        !m_steps = 5
+        !n_steps = 10
+
         steps = 0
         do while (steps < n_steps)
             
@@ -477,41 +494,29 @@ contains
             call print_results(U_LJ, U_K, T)
         end do
     end subroutine velocity_verlet
-
-end module LennardJones_settings
+end module Simulation_Settings
 
 ! Main program
-program Lennard_Jones
-    use CL_parser
-    use IO_handler
-    use LennardJones_settings
+program Simulation
+    use CL_Parser
+    use IO_Handler
+    use Simulation_Settings
     implicit none
          
     integer :: t_1, t_2, t_elapsed
     
-    integer :: N_particles_local 
-    integer :: N_particles_global
-
     call parse_cl
+        
+    call init_particles(input_file, nb_particles)
     call init_output_file(output_file)
-
-    N_particles_global = 1000
-    N_particles_local = nb_particles
     
-    if (N_particles_local > N_particles_global) then
-        print *, "Error : to much particles required, now set to :", N_particles_global
-        N_particles_local = N_particles_global
-    endif
-
     if (verbose) then
-        call print_infos(nb_particles, input_file, output_file)
+        call print_infos(N_particles, input_file, output_file)
     end if
-    
-    call init_particles(input_file,  N_particles_local)
     
     call system_clock(count=t_1)
 
-    call velocity_verlet
+    call velocity_verlet(simulation_steps, output_frequency, cut_off_flag )
     
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
@@ -519,8 +524,9 @@ program Lennard_Jones
     print *, t_elapsed, 'microseconds for sequential version'
     print *
     
-    call output_pdb(N_particles_local, 42.0_pr, 42.0_pr, 42.0_pr, 42, x, y, z)
+    call output_pdb(N_particles, 42.0_pr, 42.0_pr, 42.0_pr, 42, x, y, z)
     
     call destroy_particles
+    call close_output
     
-end program Lennard_Jones
+end program Simulation
