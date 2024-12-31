@@ -16,17 +16,17 @@ module Simulation_Settings
     
     ! Cut off radius
     real(pr), parameter :: r_cut = 10.0_pr
-    real(pr), parameter :: pow_r_cut_2 = r_cut * r_cut
-    
-    ! Potential energy error on 1 molecule :
-    ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
+    !real(pr), parameter :: pow_r_cut_2 = r_cut * r_cut
+
+    ! Correction term : P5(x)
+    real(pr), parameter :: dr       = r_cut * 0.1_pr 
+    real(pr), parameter :: r_min    = r_cut - dr
+    real(pr), parameter :: r_max    = r_cut + dr
+    real(pr), parameter :: inv_max_min = 1.0_pr/(r_max - r_min)
+    real(pr), parameter :: pow_r_cut_2 = r_max * r_max
+
     real(pr), parameter :: pi = acos(-1.0_pr) ! 2.0_pr*asin(1.0_pr) also works
-    real(pr), parameter :: rho = 1.0_pr
-    real(pr), parameter :: delta_U = 16.0_pr * pi * rho * epsilon   & 
-                                    * (1.0_pr/ (9 * (r_cut ** 9))   &
-                                    -  2.0_pr/ (3 * (r_cut ** 3)))   
-    ! powers are ok here, computed at compile time normally
-    
+   
     ! Periodic conditions
     real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
     integer, parameter :: N_sym = 27 ! Number of translation vectors (3D grid)
@@ -81,31 +81,44 @@ module Simulation_Settings
     ! Number of particles in the system defined at runtime
     integer :: N_particles          ! Number of particles to consider
     integer :: N_df                 ! Numbers of degree of freedom (in periodic)
-
+    
+    ! Potential energy error on 1 molecule :
+    real(pr) :: rho 
+    real(pr) :: delta_U
+    
     ! Arrays for the data (could probably be wrapped in a type)
     real(pr), allocatable, dimension(:) ::  x, y, z     ! positions
     real(pr), allocatable, dimension(:) :: fx,fy,fz     ! forces
     real(pr), allocatable, dimension(:) :: px,py,pz     ! angular momentum
      
 contains
-    !     
 
+    ! Energy error on one atom :
+    ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
+    subroutine energy_error 
+        rho = (N_particles * 1.0_pr) / ((L * 1.0_pr) ** 3)
+        
+        delta_U = 16.0_pr * pi * rho * epsilon  & 
+                * (1.0_pr/ (9 * (r_cut ** 9))   &
+                -  2.0_pr/ (3 * (r_cut ** 3)))   
+    end subroutine energy_error
+    
     ! Allocate and fill data structure
     subroutine init_particles(filename, size) 
          character(len=*), intent(inout) :: filename
          integer, intent(in) :: size
-         integer :: max_particles
+         integer :: N_particles_global
 
         N_particles = size
 
         call init_input_file(filename)
-        max_particles = count_lines(filename) -1 ! -1 because of header 
+        N_particles_global = count_lines(filename) -1 ! -1 because of header 
 
-        if (N_particles > max_particles)  then
-            write(stderr, '("Error: Invalid number of particles specified, reset to max particles available : ", i10, "")') max_particles
-            N_particles = max_particles
+        if (N_particles > N_particles_global)  then
+            write(stderr, '("Error: Invalid number of particles specified, reset to max particles available : ", i10, "")') N_particles_global
+            N_particles = N_particles_global
         else if (N_particles < 0) then ! Handle parser base value
-            N_particles = max_particles
+            N_particles = N_particles_global
         endif
 
         N_df = 3 * N_particles -3
@@ -121,6 +134,7 @@ contains
         
         call parse_file(filename, N_particles, x, y, z)
         call init_kinetic
+        call energy_error
     end subroutine init_particles
 
     ! Free allocated arrays 
@@ -163,6 +177,7 @@ contains
         print *, "Sum of the forces on y axis"  , sum_fy
         print *, "Sum of the forces on z axis"  , sum_fz
         print *, "Total sum of the forces    "  , total_f
+        print *, "Density in the system      "  , rho
         print *, "Potential energy error     "  , delta_U
         print *, "Lennard Jones energy       "  , U_LJ
         print * 
@@ -297,7 +312,26 @@ contains
         call kinetic(U_K, T)
     end subroutine init_kinetic 
 
-    
+    function P5_correction(x) &
+    result(P)
+        real(pr), intent(in) :: x
+        real(pr) :: P
+        real(pr) :: tmp_r, tmp_r_2, tmp_r_3, tmp_r_4, tmp_r_5
+        
+        !print *, "X min = ", r_min, "X = ", x , "X max = ", r_max
+        tmp_r = (x - r_min) * inv_max_min
+        !print *, "inv = ", inv_max_min
+        !print *, "tmp = ", tmp_r
+
+        tmp_r_2 = tmp_r     * tmp_r
+        tmp_r_3 = tmp_r_2   * tmp_r
+        tmp_r_4 = tmp_r_2   * tmp_r_2
+        tmp_r_5 = tmp_r_4   * tmp_r
+
+        P = 1.0_pr - 10.0_pr * tmp_r_3 + 15.0_pr * tmp_r_4 - 6.0_pr * tmp_r_5
+        !print *, "P5 : ", P
+    end function
+
     ! Analytic Gradient of elementary functions uij
     ! Naive but exhaustive version, made as a reference
     function gradient_translation(off_x, off_y, off_z, cut_off_radius)  &
@@ -318,6 +352,8 @@ contains
         real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
                     potential_14, potential_8,  &   ! Terms for Gradient
                     potential_2                     ! Base value (memoize)
+
+        real(pr) :: P5
         
         ! Set up forces to be 0
         fx                  = 0.0_pr
@@ -352,7 +388,6 @@ contains
                 dist_y = dist_y * (1.0_pr / r_2)
                 dist_z = dist_z * (1.0_pr / r_2)
                 
-                !print *, r_2, pow_r_cut_2
                 if((r_2 <= 0.0_pr).OR.( &
                    (r_2 > pow_r_cut_2).AND.(cut_off_radius))) then
                     cycle
@@ -364,9 +399,16 @@ contains
                 potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
                 potential_14    = potential_12  * potential_2
+              
+                ! Ugly, to fix properly
+                if((sqrt(r_2) < r_max) .AND. (sqrt(r_2) > r_min)) then 
+                    P5 = P5_correction(sqrt(r_2))
+                else
+                    P5 = 1
+                end if 
 
                 ! Lennard Jones term
-                U_LJ = U_LJ + (potential_12 - 2.0_pr * potential_6)
+                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) * P5)
 
                 ! Gradient terms
                 gradient_potential = potential_14 - potential_8 
@@ -428,11 +470,6 @@ contains
         real(pr) :: tmp_px, tmp_fx,     &
                     tmp_py, tmp_fy,     &
                     tmp_pz, tmp_fz
-
-        !cut_off_flag = .true.
-
-        !m_steps = 5
-        !n_steps = 10
 
         steps = 0
         do while (steps < n_steps)
