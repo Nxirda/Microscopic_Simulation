@@ -197,7 +197,7 @@ contains
 
     ! Weird things are happening there 
     subroutine kinetic(U_K, T) 
-        real(pr), intent(out) :: U_K, T ! T is the temperature, U_K is in joules
+        real(pr), intent(inout) :: U_K, T ! T is the temperature, U_K is in joules
         integer :: i
         real(pr) :: px_2, py_2, pz_2
         real(pr) :: TEMP_CONSTANT
@@ -229,7 +229,7 @@ contains
         thermostat = gamma
         call kinetic(U_K, T)
         
-        thermostat = thermostat * ((T0 * 1.0_pr/T) -1)
+        thermostat = thermostat * ((T0 * 1.0_pr/T) -1.0_pr)
 
         px = px + thermostat
         py = py + thermostat
@@ -264,30 +264,39 @@ contains
         ! Assign random angular momentum
         do i = 1, N_particles
             call random_number(c); call random_number(s)
-            px(i) = sign(a, b -s)*c
+            px(i) = sign(a, b - s)*c
             
             call random_number(c); call random_number(s)
-            py(i) = sign(a, b -s)*c
+            py(i) = sign(a, b - s)*c
             
             call random_number(c); call random_number(s)
-            pz(i) = sign(a, b -s)*c
+            pz(i) = sign(a, b - s)*c
         end do
 
         call kinetic(U_K, T)
+        !print *, "T = ", T
         ! Correction term to correspond to T0
         RAPPORT = N_df * CONSTANT_R * T0/U_K  
- 
+
+        !print *, "Testing ", (T * RAPPORT)
+        !print *, "Rapport = ", RAPPORT
+
+        RAPPORT = sqrt(RAPPORT)
+
         do i=1, N_particles
-            px(i) = RAPPORT * px(i)
+            px(i) = px(i) * RAPPORT 
             sum_px = sum_px + px(i)
 
-            py(i) = RAPPORT * py(i)
+            py(i) = py(i) * RAPPORT 
             sum_py = sum_py + py(i)
 
-            pz(i) = RAPPORT * pz(i)
+            pz(i) = pz(i) * RAPPORT
             sum_pz = sum_pz + pz(i)
         end do
-      
+     
+        call kinetic(U_K, T)
+        !print *, "Tp = ", T
+
         sum_px = sum_px * inv_size
         sum_py = sum_py * inv_size
         sum_pz = sum_pz * inv_size
@@ -300,8 +309,10 @@ contains
         end do
             
         call kinetic(U_K, T)
+        !print *, "T2 = ", T
         ! Re iteration so the angular momentum corresponds to T0
         RAPPORT = N_df * CONSTANT_R * T0/U_K
+        RAPPORT = sqrt(RAPPORT)
 
         do i=1, N_particles
             px(i) = RAPPORT * px(i)
@@ -310,18 +321,16 @@ contains
         end do      
 
         call kinetic(U_K, T)
+        !print *, "T3 = ", T
     end subroutine init_kinetic 
-
-    function P5_correction(x) &
-    result(P)
+    
+    ! Function used so LJ term is still continuous & differentiable
+    function P5_correction(x) result(P)
         real(pr), intent(in) :: x
         real(pr) :: P
         real(pr) :: tmp_r, tmp_r_2, tmp_r_3, tmp_r_4, tmp_r_5
         
-        !print *, "X min = ", r_min, "X = ", x , "X max = ", r_max
         tmp_r = (x - r_min) * inv_max_min
-        !print *, "inv = ", inv_max_min
-        !print *, "tmp = ", tmp_r
 
         tmp_r_2 = tmp_r     * tmp_r
         tmp_r_3 = tmp_r_2   * tmp_r
@@ -329,7 +338,6 @@ contains
         tmp_r_5 = tmp_r_4   * tmp_r
 
         P = 1.0_pr - 10.0_pr * tmp_r_3 + 15.0_pr * tmp_r_4 - 6.0_pr * tmp_r_5
-        !print *, "P5 : ", P
     end function
 
     ! Analytic Gradient of elementary functions uij
