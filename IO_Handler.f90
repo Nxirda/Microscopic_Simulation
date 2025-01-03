@@ -165,7 +165,7 @@ contains
         integer :: i
         
         ! Header
-        write(output_fd, '(A6,3F9.3,3F7.2,1X,A1X,15X,I1)') CRYST, XDIM, YDIM, ZDIM, &
+        write(output_fd, '(A6,3F9.3,3F7.2,1X,A1X,13X,I1)') CRYST, XDIM, YDIM, ZDIM, &
                                        h_val, h_val, h_val, P, CONST_1 
         
         write(output_fd, '(A,I5)')  MODEL, ITERATION

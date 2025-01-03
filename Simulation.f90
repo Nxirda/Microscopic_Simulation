@@ -22,7 +22,10 @@ module Simulation_Settings
     real(pr), allocatable, dimension(:) :: px,py,pz     ! angular momentum
      
 contains
-    
+   
+!===============================================================================
+!                       Utils functions                                        !
+!===============================================================================
     ! Allocate and fill data structure
     subroutine init_particles(filename, size) 
          character(len=*), intent(inout) :: filename
@@ -63,42 +66,92 @@ contains
         deallocate(y); deallocate(fy); deallocate(py)
         deallocate(z); deallocate(fz); deallocate(pz)
     end subroutine destroy_particles
+   
+    !
+    subroutine kinetic_recalibration
+        real(pr) :: RAPPORT
+        real(pr) :: U_K, T !U_K : Kinetic energy, T : temperature 
+
+        call kinetic(U_K, T)
+        
+        ! Rapport is computed so the angular momentum corresponds to T0
+        RAPPORT = N_df * CONSTANT_R * T0/U_K
+        RAPPORT = sqrt(RAPPORT)
+
+        px = px * RAPPORT
+        py = py * RAPPORT
+        pz = pz * RAPPORT
+    end subroutine kinetic_recalibration
     
+    !
+    subroutine init_kinetic
+        integer :: i
+        real(pr) :: c, s
+        real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
+        real(pr) :: inv_size 
+        real(pr) :: a, b
+
+        inv_size = 1.0_pr/N_particles
+        
+        a = 1.0_pr; b = 0.5_pr
+
+        ! Assign random angular momentum
+        do i = 1, N_particles
+            call random_number(c); call random_number(s)
+            px(i) = sign(a, b - s)*c
+            
+            call random_number(c); call random_number(s)
+            py(i) = sign(a, b - s)*c
+            
+            call random_number(c); call random_number(s)
+            pz(i) = sign(a, b - s)*c
+        end do
+
+        call kinetic_recalibration
+        
+        sum_px = sum(px) * inv_size
+        sum_py = sum(py) * inv_size
+        sum_pz = sum(pz) * inv_size
+
+        ! Correction based on Newton law of motion
+        px = px - sum_px
+        py = py - sum_py
+        pz = pz - sum_pz 
+        
+        call kinetic_recalibration
+    end subroutine init_kinetic
+    
+    ! Energy error on one atom :
+    ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
+    subroutine energy_error 
+        rho = (N_particles * 1.0_pr) / ((L * 1.0_pr) ** 3)
+        
+        delta_U = 16.0_pr * pi * rho * epsilon  & 
+                * (1.0_pr/ (9 * (r_cut ** 9))   &
+                -  2.0_pr/ (3 * (r_cut ** 3)))   
+    end subroutine energy_error
+
     ! simple helper function
     subroutine print_results(U_LJ, U_K, T)
-        implicit none
-        
         real(pr), intent(in) :: U_LJ, U_K, T
-        integer :: i
         real(pr) :: sum_fx, sum_fy, sum_fz,     &
                     sum_px, sum_py, sum_pz,     &
                     total_f, total_p
                                             
-        sum_fx = 0.0_pr; sum_px = 0.0_pr
-        sum_fy = 0.0_pr; sum_py = 0.0_pr
-        sum_fz = 0.0_pr; sum_pz = 0.0_pr
-
-        do i = 1, N_particles
-            sum_fx = sum_fx + fx(i)
-            sum_px = sum_px + px(i)
-
-            sum_fy = sum_fy + fy(i)
-            sum_py = sum_py + py(i)
-
-            sum_fz = sum_fz + fz(i)
-            sum_pz = sum_pz + pz(i)
-        end do
+        sum_fx = sum(fx); sum_fy = sum(fy); sum_fz = sum(fz)
+        sum_px = sum(px); sum_py = sum(py); sum_pz = sum(pz)
 
         total_f = sum_fx + sum_fy + sum_fz
         total_p = sum_px + sum_py + sum_pz
 
         print *, "============================================================="
+        print *, "Density in the system      "  , rho
+        print *, "Potential energy error     "  , delta_U
+        print *
         print *, "Sum of the forces on x axis"  , sum_fx
         print *, "Sum of the forces on y axis"  , sum_fy
         print *, "Sum of the forces on z axis"  , sum_fz
         print *, "Total sum of the forces    "  , total_f
-        print *, "Density in the system      "  , rho
-        print *, "Potential energy error     "  , delta_U
         print *, "Lennard Jones energy       "  , U_LJ
         print * 
         print *, "Kinetic energy sum on x axis  ", sum_px
@@ -113,19 +166,8 @@ contains
     end subroutine print_results
 
 !===============================================================================
-!                       Simulation functions
+!                       Simulation functions                                   !
 !===============================================================================
-    
-    ! Energy error on one atom :
-    ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
-    subroutine energy_error 
-        rho = (N_particles * 1.0_pr) / ((L * 1.0_pr) ** 3)
-        
-        delta_U = 16.0_pr * pi * rho * epsilon  & 
-                * (1.0_pr/ (9 * (r_cut ** 9))   &
-                -  2.0_pr/ (3 * (r_cut ** 3)))   
-    end subroutine energy_error
-
     ! 
     subroutine kinetic(U_K, T) 
         real(pr), intent(inout) :: U_K, T ! T is the temperature, U_K is in joules
@@ -166,62 +208,6 @@ contains
         pz = pz + thermostat * pz
     end subroutine Berendsen_Thermostat
     
-    !
-    subroutine init_kinetic
-        implicit none
-        
-        integer :: i
-        real(pr) :: c, s
-        real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
-        real(pr) :: inv_size 
-        real(pr) :: a, b
-
-        inv_size = 1.0_pr/N_particles
-        
-        a = 1.0_pr; b = 0.5_pr
-
-        ! Assign random angular momentum
-        do i = 1, N_particles
-            call random_number(c); call random_number(s)
-            px(i) = sign(a, b - s)*c
-            
-            call random_number(c); call random_number(s)
-            py(i) = sign(a, b - s)*c
-            
-            call random_number(c); call random_number(s)
-            pz(i) = sign(a, b - s)*c
-        end do
-
-        call kinetic_recalibration
-        
-        sum_px = sum(px) * inv_size
-        sum_py = sum(py) * inv_size
-        sum_pz = sum(pz) * inv_size
-
-        ! Correction based on Newton law of motion
-        px = px - sum_px
-        py = py - sum_py
-        pz = pz - sum_pz 
-        
-        call kinetic_recalibration
-    end subroutine init_kinetic
-
-    !
-    subroutine kinetic_recalibration
-        real(pr) :: RAPPORT
-        real(pr) :: U_K, T !U_K : Kinetic energy, T : temperature 
-
-        call kinetic(U_K, T)
-        
-        ! Re iteration so the angular momentum corresponds to T0
-        RAPPORT = N_df * CONSTANT_R * T0/U_K
-        RAPPORT = sqrt(RAPPORT)
-
-        px = px * RAPPORT
-        py = py * RAPPORT
-        pz = pz * RAPPORT
-    end subroutine kinetic_recalibration
-    
     ! Function used so LJ term is still continuous & differentiable
     function P5_correction(x) result(P)
         real(pr), intent(in) :: x
@@ -243,7 +229,6 @@ contains
     function gradient_translation(off_x, off_y, off_z, cut_off_radius)  &
     result(U_LJ)
         logical, intent(in) :: cut_off_radius
-        ! 
         real(pr), intent(in) :: off_x, off_y, off_z
 
         integer :: i, j
@@ -261,12 +246,7 @@ contains
 
         real(pr) :: P5
         
-        ! Set up forces to be 0
-        fx                  = 0.0_pr
-        fy                  = 0.0_pr
-        fz                  = 0.0_pr 
         U_LJ                = 0.0_pr
-        gradient_potential  = 0.0_pr
         
         do i = 1, N_particles
            
@@ -288,17 +268,17 @@ contains
                 r_2 = dist_x * dist_x   & 
                     + dist_y * dist_y   &
                     + dist_z * dist_z
-             
-                ! dist / r_2 part for the gradient
-                dist_x = dist_x * (1.0_pr / r_2)
-                dist_y = dist_y * (1.0_pr / r_2)
-                dist_z = dist_z * (1.0_pr / r_2)
                 
                 if((r_2 <= 0.0_pr).OR.( &
                    (r_2 > pow_r_cut_2).AND.(cut_off_radius))) then
                     cycle
                 end if
-                
+
+                ! dist / r_2 part for the gradient
+                dist_x = dist_x * (1.0_pr / r_2)
+                dist_y = dist_y * (1.0_pr / r_2)
+                dist_z = dist_z * (1.0_pr / r_2)
+                                
                 ! (r*/r_ij) to the power precised (might rename)
                 potential_2     = pow_r_2       * (1.0_pr/r_2)
                 potential_6     = potential_2   * potential_2 * potential_2
@@ -333,41 +313,63 @@ contains
             fx(i) = tmp_fx
             fy(i) = tmp_fy
             fz(i) = tmp_fz
-        end do 
+        end do
+        
     end function gradient_translation
+    
+    ! Ensure for periodic conditions that the particles dont leave the box
+    subroutine fix_coordinates
+        integer :: i
+        real(pr) :: tmp_x, tmp_y, tmp_z
 
+        do i = 1, N_particles 
+            tmp_x = x(i)
+            tmp_y = y(i)
+            tmp_z = z(i)
+        
+            x(i) = tmp_x - aint(tmp_x/L) * L
+            y(i) = tmp_y - aint(tmp_y/L) * L
+            z(i) = tmp_z - aint(tmp_z/L) * L
+        end do
+    end subroutine fix_coordinates
+    
     !
     subroutine periodic_translate(cut_off_flag, U)
         real(pr), intent(out) :: U 
-        integer :: i_sym
-        real(pr) :: off_x, off_y, off_z
+        integer :: i                 
+        real(pr) :: off_x, off_y, off_z         ! Offsets in each direction
         
         logical :: cut_off_flag
-        integer :: images
+        integer :: images                       ! Number of images to consider
         
         if(cut_off_flag) then
+            call fix_coordinates
             images = N_sym
         else
             images = 1
         end if
+        
+        ! Set up forces to be 0
+        fx  = 0.0_pr
+        fy  = 0.0_pr
+        fz  = 0.0_pr 
+        U   = 0.0_pr
 
-        U = 0.0_pr
-
-        do i_sym = 1, images 
-            off_x = translations(1, i_sym)
-            off_y = translations(2, i_sym)
-            off_z = translations(3, i_sym)
+        do i = 1, images 
+            off_x = translations(1, i)
+            off_y = translations(2, i)
+            off_z = translations(3, i)
             
             U = U + gradient_translation(off_x, off_y, off_z, cut_off_flag)
         end do
         
-        U = ((LJ_const * epsilon)/2.0_pr) * U
+        U = LJ_const * U
+
     end subroutine periodic_translate
 
     !
-    subroutine velocity_verlet(n_steps, m_steps, cut_off_flag)
-        implicit none
-        integer, intent(in) :: n_steps, m_steps
+    subroutine velocity_verlet(n_steps, m_steps, output_frequency, cut_off_flag)
+        integer, intent(in) :: n_steps, m_steps, output_frequency
         logical, intent(in) :: cut_off_flag
         
         integer :: steps, i
@@ -383,23 +385,26 @@ contains
             call periodic_translate(cut_off_flag, U_LJ)
             
             do i = 1, N_particles
-                tmp_px = px(i); tmp_fx = fx(i)
-                tmp_py = py(i); tmp_fy = fy(i)
-                tmp_pz = pz(i); tmp_fz = fz(i)
+                tmp_px = px(i) !; tmp_fx = fx(i)
+                tmp_py = py(i) !; tmp_fy = fy(i)
+                tmp_pz = pz(i) !; tmp_fz = fz(i)
 
                 ! Update for half the time step dt
-                tmp_px = tmp_px - (1.0_pr/2.0_pr) * tmp_fx * dt
-                tmp_py = tmp_py - (1.0_pr/2.0_pr) * tmp_fy * dt
-                tmp_pz = tmp_pz - (1.0_pr/2.0_pr) * tmp_fz * dt
+                tmp_px = tmp_px - (1.0_pr/2.0_pr) * fx(i) * dt
+                tmp_py = tmp_py - (1.0_pr/2.0_pr) * fy(i) * dt
+                tmp_pz = tmp_pz - (1.0_pr/2.0_pr) * fz(i) * dt
 
                 ! Update of the positions
-                tmp_fx = tmp_fx + tmp_px/mass * dt
-                tmp_fy = tmp_fy + tmp_py/mass * dt 
-                tmp_fz = tmp_fz + tmp_pz/mass * dt
+                !tmp_fx = tmp_fx + tmp_px/mass * dt
+                !tmp_fy = tmp_fy + tmp_py/mass * dt 
+                !tmp_fz = tmp_fz + tmp_pz/mass * dt
+                x(i) = x(i) + tmp_px/mass * dt
+                y(i) = y(i) + tmp_py/mass * dt
+                z(i) = z(i) + tmp_pz/mass * dt
 
-                px(i) = tmp_px; fx(i) = tmp_fx
-                py(i) = tmp_px; fy(i) = tmp_fy
-                pz(i) = tmp_pz; fz(i) = tmp_fz
+                px(i) = tmp_px !; fx(i) = tmp_fx
+                py(i) = tmp_px !; fy(i) = tmp_fy
+                pz(i) = tmp_pz !; fz(i) = tmp_fz
 
             end do
             
@@ -409,14 +414,14 @@ contains
             call periodic_translate(cut_off_flag, U_LJ)
 
             do i = 1, N_particles
-                tmp_px = px(i); tmp_fx = fx(i)
-                tmp_py = py(i); tmp_fy = fy(i)
-                tmp_pz = pz(i); tmp_fz = fz(i)
+                tmp_px = px(i) !; tmp_fx = fx(i)
+                tmp_py = py(i) !; tmp_fy = fy(i)
+                tmp_pz = pz(i) !; tmp_fz = fz(i)
 
                 ! Re update of the angular momentum
-                tmp_px = tmp_px - (1.0_pr/2.0_pr) * tmp_fx * dt
-                tmp_py = tmp_py - (1.0_pr/2.0_pr) * tmp_fy * dt
-                tmp_pz = tmp_pz - (1.0_pr/2.0_pr) * tmp_fz * dt
+                tmp_px = tmp_px - (1.0_pr/2.0_pr) * fx(i) * dt
+                tmp_py = tmp_py - (1.0_pr/2.0_pr) * fy(i) * dt
+                tmp_pz = tmp_pz - (1.0_pr/2.0_pr) * fz(i) * dt
                 
                 px(i) = tmp_px; 
                 py(i) = tmp_px; 
@@ -425,22 +430,23 @@ contains
             
             ! Speed correction to take constraints into consideration
 
-
-            if(modulo(steps, m_steps) .EQ. 0) then
+            if(modulo(steps, m_steps) == 0) then
                 call Berendsen_Thermostat
             end if
 
-            ! Compute total energy U
-            call periodic_translate(cut_off_flag, U_LJ)
-             
             ! Total angular momentum and temperature
             call kinetic(U_K, T)
-
-            call print_results(U_LJ, U_K, T)
+            
+            if(modulo(steps, output_frequency) == 0) then 
+                call output_pdb(N_particles, L, L, L, steps, x, y, z)
+            end if
 
             steps = steps +1
         end do
+
+        call print_results(U_LJ, U_K, T)
     end subroutine velocity_verlet
+
 end module Simulation_Settings
 
 ! Main program
@@ -463,15 +469,13 @@ program Simulation
     
     call system_clock(count=t_1)
 
-    call velocity_verlet(simulation_steps, output_frequency, cut_off_flag )
+    call velocity_verlet(simulation_steps, thermostat_steps, output_frequency, cut_off_flag)
     
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
     
     print *, t_elapsed, 'microseconds for sequential version'
     print *
-    
-    call output_pdb(N_particles, 42.0_pr, 42.0_pr, 42.0_pr, 42, x, y, z)
     
     call destroy_particles
     call close_output

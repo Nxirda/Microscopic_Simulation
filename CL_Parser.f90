@@ -6,7 +6,7 @@ module CL_Parser
     character(len=255) :: input_file  
     character(len=255) :: program_name
     
-    integer :: nb_particles, simulation_steps, output_frequency
+    integer :: nb_particles, simulation_steps, thermostat_steps, output_frequency
     logical :: verbose, cut_off_flag      
 
 contains
@@ -23,6 +23,7 @@ contains
         write(stderr, '("Simulation Parameters :")')
         write(stderr, '("-n, --nb_particles     <int>   | Numbers of particles to use in the simulation         (default : 1k)")')
         write(stderr, '("-s, --simulation_steps <int>   | Number of simulation steps to run                     (default : 10)")')
+        write(stderr, '("-t, --thermostat_steps <int>   | Number of steps between two themostats application    (default :  5)")')
         write(stderr, '("-f, --output_frequency <int>   | How many time steps between two outputs in pdb file   (default :  5)")')
         write(stderr, '("-c, --cut_off_radius   <bool>  | Whether to activate cutt of radius or not             (default : on)")')
         stop 0
@@ -34,13 +35,16 @@ contains
         character(len=255) :: cmd
         character(len=255) :: arg
 
+        ! Settings default parameters
         verbose         = .false.
         input_file      = ""
         output_file     = ""
-        
+       
+        ! Simulation default parameters
         nb_particles        = -1
         cut_off_flag        = .true.
-        simulation_steps    = 10 
+        simulation_steps    = 10
+        thermostat_steps    = 5
         output_frequency    = 5
 
         i = 1 
@@ -100,7 +104,12 @@ contains
                     cut_off_flag = .false.
                 else 
                     write(stderr, '("Error: cut off radius value shall be on/off")')
-                end if 
+                end if
+            !===================================================================
+            else if((cmd == "-t") .OR. (cmd == "--themostat_steps")) then
+                call get_command_argument(i, arg)
+                read(arg, *) thermostat_steps
+                i = i+1
             !=================================================================== 
             else
                 write(stderr, '("Error: Unkown flag : ", a, ", aborting")') cmd

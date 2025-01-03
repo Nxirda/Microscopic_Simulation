@@ -7,8 +7,8 @@ module Constants
     real(pr), parameter :: pow_r_2  = r * r
     real(pr), parameter :: epsilon = 0.2_pr
     real(pr), parameter :: epsilon_forces = -48.0_pr * epsilon
-    real(pr), parameter :: LJ_const = 4.0_pr
-
+    real(pr), parameter :: LJ_const = 2.0_pr * epsilon
+    ! 4.0_pr * epsilon / 2.0_pr
 
     ! Periodic conditions
     real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
