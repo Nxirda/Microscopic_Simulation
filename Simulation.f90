@@ -1,79 +1,9 @@
-module Precision
-  use, intrinsic :: iso_fortran_env, only: pr => REAL64
-end module Precision
-
 module Simulation_Settings
-    use Precision
+    use Utils
     use IO_handler
+    use Constants
     implicit none  
 
-    ! Constants for Lennard Jones & forces
-    real(pr), parameter :: r  = 3.0_pr
-    real(pr), parameter :: pow_r_2  = r * r
-    real(pr), parameter :: epsilon = 0.2_pr
-    real(pr), parameter :: epsilon_forces = -48.0_pr * epsilon
-    real(pr), parameter :: LJ_const = 4.0_pr
-    
-    ! Cut off radius
-    real(pr), parameter :: r_cut = 10.0_pr
-    !real(pr), parameter :: pow_r_cut_2 = r_cut * r_cut
-
-    ! Correction term : P5(x)
-    real(pr), parameter :: dr       = r_cut * 0.1_pr 
-    real(pr), parameter :: r_min    = r_cut - dr
-    real(pr), parameter :: r_max    = r_cut + dr
-    real(pr), parameter :: inv_max_min = 1.0_pr/(r_max - r_min)
-    real(pr), parameter :: pow_r_cut_2 = r_max * r_max
-
-    real(pr), parameter :: pi = acos(-1.0_pr) ! 2.0_pr*asin(1.0_pr) also works
-   
-    ! Periodic conditions
-    real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
-    integer, parameter :: N_sym = 27 ! Number of translation vectors (3D grid)
-    integer, parameter :: dims = 3
-    
-    ! Translation vectors 
-    ! See how to generate that at compile time without hard writing it because
-    ! what a pain lol
-    real(pr), parameter, dimension(dims, N_sym) :: translations &
-    = reshape([ real(pr) ::     &
-            0,  0,  0,          &
-            0,  0,  1,          &
-            0,  0, -1,          &   
-            0,  1,  0,          &
-            0, -1,  0,          &
-            0,  1,  1,          &
-            0,  1, -1,          &
-            0, -1, -1,          &
-            0, -1,  1,          &
-            1,  0,  0,          &
-            1,  0,  1,          &
-            1,  0, -1,          &
-            1,  1,  1,          &
-            1,  1, -1,          &
-            1, -1, -1,          &
-            1, -1,  1,          &
-            1, -1,  0,          &
-            1,  1,  0,          &
-           -1,  0,  0,          & 
-           -1,  0,  1,          &
-           -1,  0, -1,          &
-           -1,  1,  1,          &
-           -1,  1, -1,          &
-           -1, -1, -1,          &
-           -1, -1,  1,          &
-           -1, -1,  0,          &
-           -1,  1,  0           ], [dims, N_sym]) * L
-
-    ! Angular momentum & molecular dynamics
-    real(pr), parameter :: dt = 1.0e-15_pr      ! 1 femto seconds
-    real(pr), parameter :: mass = 18.0_pr       ! 
-    real(pr), parameter :: CONSTANT_R = 0.00199_pr
-    real(pr), parameter :: CONVERSION_FORCE = 0.0001_pr * 4.186_pr
-    real(pr), parameter :: T0 = 300.0_pr    ! Initial temp in kelvin 26.85°C
-    real(pr), parameter :: gamma = 0.01_pr  ! Berendsen thermostat value
-    
-    ! Runtime parameters 
     ! Random number generator seed
     integer, allocatable :: seed(:)
     integer :: n_seed
@@ -92,16 +22,6 @@ module Simulation_Settings
     real(pr), allocatable, dimension(:) :: px,py,pz     ! angular momentum
      
 contains
-
-    ! Energy error on one atom :
-    ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
-    subroutine energy_error 
-        rho = (N_particles * 1.0_pr) / ((L * 1.0_pr) ** 3)
-        
-        delta_U = 16.0_pr * pi * rho * epsilon  & 
-                * (1.0_pr/ (9 * (r_cut ** 9))   &
-                -  2.0_pr/ (3 * (r_cut ** 3)))   
-    end subroutine energy_error
     
     ! Allocate and fill data structure
     subroutine init_particles(filename, size) 
@@ -192,10 +112,21 @@ contains
         print *, "============================================================="
     end subroutine print_results
 
-
 !===============================================================================
+!                       Simulation functions
+!===============================================================================
+    
+    ! Energy error on one atom :
+    ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
+    subroutine energy_error 
+        rho = (N_particles * 1.0_pr) / ((L * 1.0_pr) ** 3)
+        
+        delta_U = 16.0_pr * pi * rho * epsilon  & 
+                * (1.0_pr/ (9 * (r_cut ** 9))   &
+                -  2.0_pr/ (3 * (r_cut ** 3)))   
+    end subroutine energy_error
 
-    ! Weird things are happening there 
+    ! 
     subroutine kinetic(U_K, T) 
         real(pr), intent(inout) :: U_K, T ! T is the temperature, U_K is in joules
         integer :: i
@@ -223,17 +154,16 @@ contains
     
     !
     subroutine Berendsen_Thermostat
-        real(pr) :: U_K, T, &
-                    thermostat
+        real(pr) :: U_K, T, thermostat
         
         thermostat = gamma
         call kinetic(U_K, T)
         
         thermostat = thermostat * ((T0 * 1.0_pr/T) -1.0_pr)
 
-        px = px + thermostat
-        py = py + thermostat
-        pz = pz + thermostat
+        px = px + thermostat * px
+        py = py + thermostat * py
+        pz = pz + thermostat * pz
     end subroutine Berendsen_Thermostat
     
     !
@@ -243,23 +173,12 @@ contains
         integer :: i
         real(pr) :: c, s
         real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
-        real(pr) :: RAPPORT
         real(pr) :: inv_size 
         real(pr) :: a, b
-        real(pr) :: U_K, T  !U_K : Kinetic energy, T : temperature 
 
         inv_size = 1.0_pr/N_particles
         
-        px = 0.0_pr
-        py = 0.0_pr
-        pz = 0.0_pr
-
-        a = 1.0_pr
-        b = 0.5_pr
-
-        sum_px = 0.0_pr
-        sum_py = 0.0_pr
-        sum_pz = 0.0_pr
+        a = 1.0_pr; b = 0.5_pr
 
         ! Assign random angular momentum
         do i = 1, N_particles
@@ -273,56 +192,35 @@ contains
             pz(i) = sign(a, b - s)*c
         end do
 
-        call kinetic(U_K, T)
-        !print *, "T = ", T
-        ! Correction term to correspond to T0
-        RAPPORT = N_df * CONSTANT_R * T0/U_K  
-
-        !print *, "Testing ", (T * RAPPORT)
-        !print *, "Rapport = ", RAPPORT
-
-        RAPPORT = sqrt(RAPPORT)
-
-        do i=1, N_particles
-            px(i) = px(i) * RAPPORT 
-            sum_px = sum_px + px(i)
-
-            py(i) = py(i) * RAPPORT 
-            sum_py = sum_py + py(i)
-
-            pz(i) = pz(i) * RAPPORT
-            sum_pz = sum_pz + pz(i)
-        end do
-     
-        call kinetic(U_K, T)
-        !print *, "Tp = ", T
-
-        sum_px = sum_px * inv_size
-        sum_py = sum_py * inv_size
-        sum_pz = sum_pz * inv_size
+        call kinetic_recalibration
         
+        sum_px = sum(px) * inv_size
+        sum_py = sum(py) * inv_size
+        sum_pz = sum(pz) * inv_size
+
         ! Correction based on Newton law of motion
-        do i = 1, N_particles
-            px(i) = px(i) - sum_px
-            py(i) = py(i) - sum_py
-            pz(i) = pz(i) - sum_pz 
-        end do
-            
+        px = px - sum_px
+        py = py - sum_py
+        pz = pz - sum_pz 
+        
+        call kinetic_recalibration
+    end subroutine init_kinetic
+
+    !
+    subroutine kinetic_recalibration
+        real(pr) :: RAPPORT
+        real(pr) :: U_K, T !U_K : Kinetic energy, T : temperature 
+
         call kinetic(U_K, T)
-        !print *, "T2 = ", T
+        
         ! Re iteration so the angular momentum corresponds to T0
         RAPPORT = N_df * CONSTANT_R * T0/U_K
         RAPPORT = sqrt(RAPPORT)
 
-        do i=1, N_particles
-            px(i) = RAPPORT * px(i)
-            py(i) = RAPPORT * py(i)
-            pz(i) = RAPPORT * pz(i)
-        end do      
-
-        call kinetic(U_K, T)
-        !print *, "T3 = ", T
-    end subroutine init_kinetic 
+        px = px * RAPPORT
+        py = py * RAPPORT
+        pz = pz * RAPPORT
+    end subroutine kinetic_recalibration
     
     ! Function used so LJ term is still continuous & differentiable
     function P5_correction(x) result(P)
@@ -447,7 +345,6 @@ contains
         logical :: cut_off_flag
         integer :: images
         
-
         if(cut_off_flag) then
             images = N_sym
         else
@@ -474,8 +371,8 @@ contains
         logical, intent(in) :: cut_off_flag
         
         integer :: steps, i
-        real(pr) :: U_K, T, U_LJ
-        real(pr) :: tmp_px, tmp_fx,     &
+        real(pr) :: U_K, T, U_LJ,       &
+                    tmp_px, tmp_fx,     &
                     tmp_py, tmp_fy,     &
                     tmp_pz, tmp_fz
 
@@ -506,6 +403,8 @@ contains
 
             end do
             
+            ! Constraints equations
+
             ! Update the forces (F(t+dt))
             call periodic_translate(cut_off_flag, U_LJ)
 
@@ -523,20 +422,23 @@ contains
                 py(i) = tmp_px; 
                 pz(i) = tmp_pz; 
             end do
-
-            steps = steps +1
-
-            ! Compute total energy U
-            call periodic_translate(cut_off_flag, U_LJ)
             
+            ! Speed correction to take constraints into consideration
+
+
             if(modulo(steps, m_steps) .EQ. 0) then
                 call Berendsen_Thermostat
             end if
 
+            ! Compute total energy U
+            call periodic_translate(cut_off_flag, U_LJ)
+             
             ! Total angular momentum and temperature
             call kinetic(U_K, T)
 
             call print_results(U_LJ, U_K, T)
+
+            steps = steps +1
         end do
     end subroutine velocity_verlet
 end module Simulation_Settings

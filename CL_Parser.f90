@@ -1,13 +1,13 @@
 module CL_Parser
-    use, intrinsic :: iso_fortran_env, only: stderr => error_unit,  &
-                                             stdout => output_unit
+    use Utils
     implicit none
     
     character(len=255) :: output_file 
     character(len=255) :: input_file  
+    character(len=255) :: program_name
+    
     integer :: nb_particles, simulation_steps, output_frequency
     logical :: verbose, cut_off_flag      
-    character(len=255) :: program_name
 
 contains
 
@@ -106,7 +106,6 @@ contains
                 write(stderr, '("Error: Unkown flag : ", a, ", aborting")') cmd
                 stop 1
             end if
-
         end do
     end subroutine parse_cl
 

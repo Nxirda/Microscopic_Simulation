@@ -1,7 +1,5 @@
 module IO_Handler
-    use, intrinsic :: iso_fortran_env, only: stderr => error_unit,  &
-                                             stdout => output_unit, &
-                                             pr     => REAL64
+    use Utils
     implicit none
     
     ! Default values
@@ -13,11 +11,10 @@ contains
     !
     subroutine init_input_file(filename)
         character(len=*), intent(inout) :: filename
-
+        
         if(len_trim(filename) == 0) then
             filename = default_input_file
         end if
-        
     end subroutine init_input_file
 
     ! 
@@ -32,7 +29,6 @@ contains
             write (stderr, '("Error: Input file ", a, " does not exist")') trim(filename)
             stop
         end if
-
 
         open(newunit=fd, file=filename, status="old", action="read", iostat=io_stat)
         if(io_stat /= 0) then
@@ -59,32 +55,31 @@ contains
     ! Read .xyz file
     subroutine parse_file(filename, size, x, y, z)
         implicit none
-        integer, intent(in) :: size 
-        real(pr), dimension(size), intent(inout) :: x, y, z
+        integer, intent(in) :: size
         character(len=*), intent(in) :: filename
+        real(pr), dimension(size), intent(inout) :: x, y, z
+        
         integer :: type
         real(pr) :: t1, t2, t3
+        integer :: fd, i, io_stat ! File infos related
 
-        ! File infos related
-        integer :: fd, i, io_stat
- 
         inquire (file=filename, iostat=io_stat)
         if (io_stat /= 0) then
             write (stderr, '("Error: input file ", a, " does not exist")') trim(filename)
-            stop
+            stop 1
         end if
 
         open(newunit=fd, file=filename, status="old", iostat=io_stat, action="read")
         if (io_stat /= 0) then
             write (stderr, '("Error: Could not open input file ", a, " permission denied")') trim(filename)
-            stop
+            stop 1
         end if
 
         ! Skip metadata
         read(fd, *, iostat=io_stat)
         if(io_stat /= 0) then
             write(stderr, '("Error: file ", a, " did not contain metadata header")') trim(filename)
-            stop
+            stop 1
         end if
 
         ! Parse actual content of the file
@@ -92,7 +87,7 @@ contains
             read(fd, *, iostat=io_stat) type, t1, t2, t3
             if(io_stat /= 0) then
                  write(stderr, '("Error: Reading file", a, "")') trim(filename)
-                stop
+                stop 1
             end if
 
             x(i) = t1
@@ -125,7 +120,7 @@ contains
              action="write")
          if(io_stat /= 0) then
             write (stderr, '("Error: Could not open output file ", a, " permission denied")') trim(filename)
-            stop
+            stop 1
          end if
         
         output_fd = fd
