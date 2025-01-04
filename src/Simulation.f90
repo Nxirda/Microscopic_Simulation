@@ -53,7 +53,7 @@ contains
         call create_Soa_Vec3(N_particles, f)
         call create_Soa_Vec3(N_particles, p)
 
-        call parse_file(filename, r%size, r%x, r%y, r%z)
+        call parse_file(filename, N_particles, r%x, r%y, r%z)
         call init_kinetic(p)
         call energy_error
     end subroutine init_particles
@@ -231,13 +231,11 @@ contains
     ! Naive but exhaustive version, made as a reference
     function gradient_translation(positions, forces, off_x, off_y, off_z, cut_off_radius)  &
     result(U_LJ)
-        
         type(Soa_Vec3), intent(in) :: positions
         type(Soa_Vec3), intent(inout) :: forces
 
         logical, intent(in) :: cut_off_radius
         real(pr), intent(in) :: off_x, off_y, off_z
-
 
         integer :: i, j
         real(pr) :: r_2 ! Squared distance
