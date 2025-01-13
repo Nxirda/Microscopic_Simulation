@@ -19,7 +19,6 @@ contains
 
     ! 
     function count_lines(filename) result(num_lines)
-        implicit none 
         character(len=*), intent(in) :: filename
         integer :: num_lines, fd, io_stat
         num_lines = 0 
@@ -54,7 +53,6 @@ contains
 
     ! Read .xyz file
     subroutine parse_file(filename, size, x, y, z)
-        implicit none
         integer, intent(in) :: size
         character(len=*), intent(in) :: filename
         real(pr), dimension(size), intent(inout) :: x, y, z
@@ -90,9 +88,7 @@ contains
                 stop 1
             end if
 
-            x(i) = t1
-            y(i) = t2
-            z(i) = t3
+            x(i) = t1; y(i) = t2; z(i) = t3
         end do 
         close(fd)
     end subroutine parse_file
@@ -135,7 +131,6 @@ contains
         real(pr), dimension(size), intent(in) :: x, y, z
 
         ! Bunch of constant required by pdb format
-        ! Ugly but that s just easier if needed to change
         character(len=*), parameter ::  CRYST       = "CRYST1",     &
                                         MODEL       = "MODEL" ,     &
                                         TER         = "TER"   ,     &
@@ -188,7 +183,7 @@ contains
     !
     subroutine print_infos(nb_particles, input_file, output_file)
         character(len=*), intent(in) :: input_file, output_file
-        integer :: nb_particles
+        integer, intent(in) :: nb_particles
 
         write (stdout, '("Microscopic simulation")')
         write (stdout, '("Version : 1.0.0")')

@@ -26,7 +26,7 @@ contains
         write(stderr, '("-t, --thermostat_steps <int>   | Number of steps between two themostats application    (default :  5)")')
         write(stderr, '("-f, --output_frequency <int>   | How many time steps between two outputs in pdb file   (default :  5)")')
         write(stderr, '("-c, --cut_off_radius   <bool>  | Whether to activate cutt of radius or not             (default : on)")')
-        stop 0
+        stop 
     end subroutine print_helper
 
     subroutine parse_cl

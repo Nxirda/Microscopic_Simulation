@@ -10,6 +10,9 @@ The format is the following :
 First line is the number of input types
 Type is ignored here
 
+When the input is parsed we need to be checking for duplicates particles
+as it's physically wrong to have two particles at the same place
+
 ---
 
 # Computation

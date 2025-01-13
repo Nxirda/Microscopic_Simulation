@@ -5,10 +5,6 @@ module Simulation_Settings
     use Constants
     implicit none 
 
-    ! Random number generator seed
-    integer, allocatable :: seed(:)
-    integer :: n_seed
-
     ! Number of particles in the system defined at runtime
     integer :: N_particles          ! Number of particles to consider
     integer :: N_df                 ! Numbers of degree of freedom (in periodic)
@@ -43,12 +39,7 @@ contains
         endif
 
         N_df = 3 * N_particles -3
-
-        ! Initialize random seed
-        call random_seed(size = n_seed)
-        allocate(seed(n_seed))
-        call random_seed(get=seed)
-
+ 
         call create_Soa_Vec3(N_particles, r)
         call create_Soa_Vec3(N_particles, f)
         call create_Soa_Vec3(N_particles, p)
@@ -58,7 +49,7 @@ contains
         call energy_error
     end subroutine init_particles
 
-    ! 
+    ! Utility to destroy data structure 
     subroutine destroy_particles(positions, forces, momentums)
         type(Soa_Vec3), intent(inout) :: positions, forces, momentums 
         call destroy_Vec3(positions)
@@ -66,7 +57,7 @@ contains
         call destroy_Vec3(momentums)
     end subroutine destroy_particles
    
-    !
+    ! Recalibrate momentums so they corresponds to base temperature
     subroutine kinetic_recalibration(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr) :: RAPPORT
@@ -83,13 +74,22 @@ contains
         momentum%z = momentum%z * RAPPORT
     end subroutine kinetic_recalibration
     
-    !
+    ! Initialize and calibrates the first kinetic momentums
     subroutine init_kinetic(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
         integer :: i
         real(pr) :: a, b, c, s
         real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
         real(pr) :: inv_size 
+        
+        ! Random number generator seed
+        integer, allocatable :: seed(:)
+        integer :: n_seed
+
+        ! Initialize random seed
+        call random_seed(size = n_seed)
+        allocate(seed(n_seed))
+        call random_seed(get=seed)
 
         inv_size = 1.0_pr/momentum%size
         
@@ -119,6 +119,8 @@ contains
         momentum%z = momentum%z - sum_pz 
         
         call kinetic_recalibration(momentum)
+
+        deallocate(seed)
     end subroutine init_kinetic
     
     ! Energy error on one atom :
@@ -169,7 +171,7 @@ contains
 !===============================================================================
 !                       Simulation functions                                   !
 !===============================================================================
-    ! 
+    !Computes Energy and Temperature of the system for the kinetic part 
     subroutine kinetic(momentum, U_K, T) 
         type(Soa_Vec3), intent(in) :: momentum
         real(pr), intent(out) :: U_K, T ! T is the temperature, U_K is in joules
@@ -196,7 +198,7 @@ contains
         T = TEMP_CONSTANT * U_K
     end subroutine kinetic
     
-    !
+    ! Recalibrate temperatures
     subroutine Berendsen_Thermostat(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr) :: U_K, T, thermostat
@@ -340,7 +342,7 @@ contains
         end do
     end subroutine fix_coordinates
     
-    !
+    ! Function to take periodic images in consideration
     subroutine periodic_translate(positions, forces,cut_off_flag, U)
         type(Soa_Vec3), intent(inout) :: positions
         type(Soa_Vec3), intent(inout) :: forces
@@ -369,14 +371,15 @@ contains
             off_y = translations(2, i)
             off_z = translations(3, i)
             
-            U = U + gradient_translation(positions, forces, off_x, off_y, off_z, cut_off_flag)
+            U = U + gradient_translation(positions, forces, off_x, off_y, &
+                                        off_z, cut_off_flag)
         end do
         
         U = LJ_const * U
 
     end subroutine periodic_translate
 
-    !
+    ! Actual simulation progression function (update positions etc)
     subroutine velocity_verlet(positions, forces, momentum, n_steps, m_steps, &
                                 output_frequency, cut_off_flag)
 
@@ -415,8 +418,6 @@ contains
                 momentum%z(i) = tmp_pz
             end do
             
-            ! Constraints equations
-
             ! Update the forces (F(t+dt))
             call periodic_translate(positions, forces, cut_off_flag, U_LJ)
 
@@ -435,8 +436,6 @@ contains
                 momentum%z(i) = tmp_pz 
             end do
             
-            ! Speed correction to take constraints into consideration
-
             if(modulo(steps, m_steps) == 0) then
                 call Berendsen_Thermostat(momentum)
             end if
@@ -445,7 +444,8 @@ contains
             call kinetic(momentum, U_K, T)
             
             if(modulo(steps, output_frequency) == 0) then 
-                call output_pdb(positions%size, L, L, L, steps, positions%x, positions%y, positions%z)
+                call output_pdb(positions%size, L, L, L, steps, &
+                                positions%x, positions%y, positions%z)
             end if
 
             steps = steps +1
@@ -488,5 +488,4 @@ program Simulation
     
     call destroy_particles(positions, forces, momentums)
     call close_output
-    
 end program Simulation
