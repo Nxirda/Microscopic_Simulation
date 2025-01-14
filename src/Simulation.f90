@@ -12,6 +12,8 @@ module Simulation_Settings
     ! Potential energy error on 1 molecule 
     real(pr) :: rho 
     real(pr) :: delta_U
+
+    ! params : neighbor, forces, positions, momentums
     
 contains
    
@@ -123,7 +125,9 @@ contains
         deallocate(seed)
     end subroutine init_kinetic
     
-    ! Energy error on one atom :
+    ! Energy error on one atom : that s constant and it shall be added to each atom
+    ! it denotes the interactions with the particles outside the cut off radius
+    ! as we know they are constant we can compute them once for all
     ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
     subroutine energy_error 
         rho = (N_particles * 1.0_pr) / ((L * 1.0_pr) ** 3)
@@ -132,6 +136,7 @@ contains
                 * (1.0_pr/ (9 * (r_cut ** 9))   &
                 -  2.0_pr/ (3 * (r_cut ** 3)))   
     end subroutine energy_error
+    ! We have a new formula beeing 4*pi*A*rho/((n-3) * R_cut ^ (n-3))
 
     ! simple helper function
     subroutine print_results(forces, momentum, U_LJ, U_K, T)
@@ -229,101 +234,6 @@ contains
         P = 1.0_pr - 10.0_pr * tmp_r_3 + 15.0_pr * tmp_r_4 - 6.0_pr * tmp_r_5
     end function
 
-    ! Analytic Gradient of elementary functions uij
-    ! Naive but exhaustive version, made as a reference
-    function gradient_translation(positions, forces, off_x, off_y, off_z, cut_off_radius)  &
-    result(U_LJ)
-        type(Soa_Vec3), intent(in) :: positions
-        type(Soa_Vec3), intent(inout) :: forces
-
-        logical, intent(in) :: cut_off_radius
-        real(pr), intent(in) :: off_x, off_y, off_z
-
-        integer :: i, j
-        real(pr) :: r_2 ! Squared distance
-
-        real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
-                    tmp_fx, tmp_fy, tmp_fz,     &
-                    dist_x, dist_y, dist_z,     &
-                    grad_x, grad_y, grad_z
-
-        real(pr) :: U_LJ, gradient_potential              
-        real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
-                    potential_14, potential_8,  &   ! Terms for Gradient
-                    potential_2                     ! Base value (memoize)
-
-        real(pr) :: P5
-        
-        U_LJ = 0.0_pr
-        
-        do i = 1, positions%size
-           
-            tmp_x = positions%x(i)
-            tmp_y = positions%y(i)
-            tmp_z = positions%z(i)
-
-            tmp_fx = forces%x(i)
-            tmp_fy = forces%y(i)
-            tmp_fz = forces%z(i)
-            
-            do j = 1, positions%size
-
-                dist_x = tmp_x - (positions%x(j) + off_x) 
-                dist_y = tmp_y - (positions%y(j) + off_y) 
-                dist_z = tmp_z - (positions%z(j) + off_z) 
-
-                ! Compute squared distance between 2 particles
-                r_2 = dist_x * dist_x   & 
-                    + dist_y * dist_y   &
-                    + dist_z * dist_z
-                
-                if((r_2 <= 0.0_pr).OR.( &
-                   (r_2 > pow_r_cut_2).AND.(cut_off_radius))) then
-                    cycle
-                end if
-
-                ! dist / r_2 part for the gradient
-                dist_x = dist_x * (1.0_pr / r_2)
-                dist_y = dist_y * (1.0_pr / r_2)
-                dist_z = dist_z * (1.0_pr / r_2)
-                                
-                ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = pow_r_2       * (1.0_pr/r_2)
-                potential_6     = potential_2   * potential_2 * potential_2
-                potential_8     = potential_6   * potential_2
-                potential_12    = potential_6   * potential_6
-                potential_14    = potential_12  * potential_2
-              
-                ! Ugly, to fix properly
-                if((sqrt(r_2) < r_max) .AND. (sqrt(r_2) > r_min)) then 
-                    P5 = P5_correction(sqrt(r_2))
-                else
-                    P5 = 1
-                end if 
-
-                ! Lennard Jones term
-                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) * P5)
-
-                ! Gradient terms
-                gradient_potential = potential_14 - potential_8 
-                gradient_potential = epsilon_forces * gradient_potential
-                
-                grad_x = gradient_potential * dist_x
-                grad_y = gradient_potential * dist_y 
-                grad_z = gradient_potential * dist_z 
-                    
-                ! Accumulate the forces
-                tmp_fx = tmp_fx + grad_x
-                tmp_fy = tmp_fy + grad_y
-                tmp_fz = tmp_fz + grad_z  
-            end do
-            
-            forces%x(i) = tmp_fx
-            forces%y(i) = tmp_fy
-            forces%z(i) = tmp_fz
-        end do
-        
-    end function gradient_translation
     
     ! Ensure for periodic conditions that the particles dont leave the box
     subroutine fix_coordinates(positions)
@@ -342,61 +252,169 @@ contains
         end do
     end subroutine fix_coordinates
     
-    ! Function to take periodic images in consideration
-    subroutine periodic_translate(positions, forces,cut_off_flag, U)
-        type(Soa_Vec3), intent(inout) :: positions
-        type(Soa_Vec3), intent(inout) :: forces
-        real(pr), intent(out) :: U 
-        integer :: i                 
-        real(pr) :: off_x, off_y, off_z         ! Offsets in each direction
-        
-        logical :: cut_off_flag
-        integer :: images                       ! Number of images to consider
-        
-        if(cut_off_flag) then
-            call fix_coordinates(positions)
-            images = N_sym
-        else
-            images = 1
-        end if
-        
-        ! Set up forces to be 0
-        forces%x  = 0.0_pr
-        forces%y  = 0.0_pr
-        forces%z  = 0.0_pr 
-        U   = 0.0_pr
 
-        do i = 1, images 
-            off_x = translations(1, i)
-            off_y = translations(2, i)
-            off_z = translations(3, i)
-            
-            U = U + gradient_translation(positions, forces, off_x, off_y, &
-                                        off_z, cut_off_flag)
+    ! When we enter, r_cut shall be defined as r_cut + delta_r to build
+    ! the right lists. R_cut is therefore r_long
+    function verlet_lists_naive(positions) result(neighbor)
+        type(Soa_Vec3), intent(in) :: positions
+        real(pr) :: density 
+        integer, allocatable, dimension(:,:) :: neighbor
+
+        integer :: n_max_density
+        real(pr) :: xj_loc, yj_loc, zj_loc, rij_2 
+        
+        integer :: i, j, i_sym, mi, ni
+
+        density = (N_particles) / (Lx  * Ly * Lz) 
+        n_max_density = int(density * (4.0_pr/3.0_pr) * pi * (r_cut ** 3)) * 2
+        ! Globally this is density withing a sphere  
+
+        allocate(neighbor(1:N_particles, 0:2*n_max_density))
+        neighbor = 0
+
+        do i=1, N_particles 
+            ni = neighbor(i, 0)
+            do j=i+1, N_particles
+                do i_sym=1, N_sym 
+                    xj_loc = positions%x(j) + translations(1, i_sym)
+                    yj_loc = positions%y(j) + translations(2, i_sym)
+                    zj_loc = positions%z(j) + translations(3, i_sym)
+
+                    rij_2 = ((positions%x(i) - xj_loc) * (positions%x(i) - xj_loc)) + &
+                            ((positions%y(i) - yj_loc) * (positions%y(i) - yj_loc)) + &
+                            ((positions%z(i) - zj_loc) * (positions%z(i) - zj_loc))
+
+                    if (rij_2 < r_cut * r_cut) then
+                        ni = ni+1; mi = 2*ni-1
+                        neighbor(i, mi) = j
+                        neighbor(i, mi+1) = i_sym
+                    end if
+                end do
+            end do
+            neighbor(i, 0) = ni ! Save actual number of neighbor for particle i
         end do
-        
-        U = LJ_const * U
+    end function verlet_lists_naive
+    
+    !
+    subroutine destroy_verlet_lists(neighbor)
+        integer, allocatable, dimension(:,:) :: neighbor
+        deallocate(neighbor)
+    end subroutine destroy_verlet_lists
+    
+    ! X_loc and other shall be of size ni max
+    ! get dims of neighbor inside for 0 based indexing 
+    function lennard_jones(positions, forces, neighbor)  &
+    result(U_LJ)
+        type(Soa_Vec3), intent(in) :: positions
+        type(Soa_Vec3), intent(inout) :: forces
+        integer, dimension(:,:), intent(in) :: neighbor
+        integer :: i, j, ni, nj, mi, i_sym
+        real(pr) :: r_2 ! Squared distance
 
-    end subroutine periodic_translate
+        real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
+                    tmp_fx, tmp_fy, tmp_fz,     &
+                    dist_x, dist_y, dist_z,     &
+                    grad_x, grad_y, grad_z
+
+        real(pr) :: U_LJ, gradient_potential              
+        real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
+                    potential_14, potential_8,  &   ! Terms for Gradient
+                    potential_2                     ! Base value (memoize)
+
+        real(pr), dimension(N_particles) :: x_loc, y_loc, z_loc
+        
+        print *, shape(neighbor)
+        U_LJ = 0.0_pr
+        ! we need thread_private x,y,z,fx,fy,fz
+        do i = 1, positions%size
+            ni = neighbor(i,0)
+            ! Load non contiguous part into contiguous arrays
+            do j=1, ni, 2
+                !mi      = ni
+                nj      = neighbor(i,ni)
+                i_sym   = neighbor(i, ni+1)
+
+                x_loc(j) = positions%x(j) + translations(1, i_sym)
+                y_loc(j) = positions%y(j) + translations(2, i_sym)
+                z_loc(j) = positions%z(j) + translations(3, i_sym)
+            end do
+            stop 
+            tmp_x = positions%x(i) 
+            tmp_y = positions%y(i)
+            tmp_z = positions%z(i)
+
+            tmp_fx = forces%x(i)
+            tmp_fy = forces%y(i)
+            tmp_fz = forces%z(i)
+
+            ! Computation loop on the contiguous arrays
+            do j = 1, ni
+                dist_x = tmp_x - x_loc(j) 
+                dist_y = tmp_y - y_loc(j) 
+                dist_z = tmp_z - z_loc(j) 
+ 
+                r_2 = dist_x * dist_x &
+                    + dist_y * dist_y &
+                    + dist_z * dist_z
+                
+                ! (r*/r_ij) to the power precised (might rename)
+                potential_2     = pow_r_2       * (1.0_pr/r_2)
+                potential_6     = potential_2   * potential_2 * potential_2
+                potential_8     = potential_6   * potential_2
+                potential_12    = potential_6   * potential_6
+                potential_14    = potential_12  * potential_2
+
+                ! ULJ compute
+                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6)) ! Care P5 term
+                
+                ! Gradient compute
+                gradient_potential = potential_14 - potential_8 
+                gradient_potential = epsilon_forces * gradient_potential
+            
+                grad_x = gradient_potential * (dist_x * 1.0_pr/r_2)
+                grad_y = gradient_potential * (dist_y * 1.0_pr/r_2)
+                grad_z = gradient_potential * (dist_z * 1.0_pr/r_2)
+
+                tmp_fx = tmp_fx + grad_z
+                tmp_fy = tmp_fy + grad_y
+                tmp_fz = tmp_fz + grad_z
+            end do
+            ! stores of forces
+            forces%x(i) = tmp_fx
+            forces%y(i) = tmp_fy
+            forces%z(i) = tmp_fz
+        end do
+        ! compute final LJ term for the current iteration
+        U_LJ = LJ_const * U_LJ
+    end function lennard_jones
+    
+    ! 
+    !subroutine domain_decomposition
+    !
+    !end subroutine domain_decomposition
 
     ! Actual simulation progression function (update positions etc)
+    ! we can do multiple time steps algorithm with strong interactions beeing
+    ! the ones for lennard jones at cur_off_radius - delta_t and the weak ones
+    ! beeing in the transition zone of the rc (between rc - delta_r and rc + delta_r)
     subroutine velocity_verlet(positions, forces, momentum, n_steps, m_steps, &
-                                output_frequency, cut_off_flag)
+                                output_frequency)
 
         type(Soa_Vec3), intent(inout) :: positions, forces, momentum 
         integer, intent(in) :: n_steps, m_steps, output_frequency
-        logical, intent(in) :: cut_off_flag
+        integer, allocatable, dimension(:,:) :: neighbor
         
         integer :: steps, i
-        real(pr) :: U_K, T, U_LJ,       &
-                    tmp_px, tmp_py, tmp_pz
+        real(pr) :: U_K, T, U_LJ, tmp_px, tmp_py, tmp_pz
 
         real(pr), parameter :: half_dt = (1.0_pr/2.0_pr) * dt
+        
+        neighbor = verlet_lists_naive(positions)
 
         steps = 0
         do while (steps < n_steps)
             ! Compute the forces F(t)
-            call periodic_translate(positions, forces, cut_off_flag, U_LJ)
+            U_LJ = lennard_jones(positions, forces, neighbor)
             
             do i = 1, N_particles
                 tmp_px = momentum%x(i) 
@@ -419,8 +437,8 @@ contains
             end do
             
             ! Update the forces (F(t+dt))
-            call periodic_translate(positions, forces, cut_off_flag, U_LJ)
-
+            U_LJ = lennard_jones(positions, forces, neighbor)
+            
             do i = 1, N_particles
                 tmp_px = momentum%x(i) 
                 tmp_py = momentum%y(i)
@@ -452,6 +470,8 @@ contains
         end do
 
         call print_results(forces, momentum, U_LJ, U_K, T)
+
+        call destroy_verlet_lists(neighbor)
     end subroutine velocity_verlet
 
 end module Simulation_Settings
@@ -478,7 +498,7 @@ program Simulation
     
     call system_clock(count=t_1)
 
-    call velocity_verlet(positions, forces, momentums, simulation_steps, thermostat_steps, output_frequency, cut_off_flag)
+    call velocity_verlet(positions, forces, momentums, simulation_steps, thermostat_steps, output_frequency)
     
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1

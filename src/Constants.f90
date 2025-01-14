@@ -12,6 +12,7 @@ module Constants
 
     ! Periodic conditions
     real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
+    real(pr), parameter :: Lx = L, Ly = L, Lz = L 
     integer, parameter :: N_sym = 27 ! Number of translation vectors (3D grid)
     integer, parameter :: dims = 3
 
