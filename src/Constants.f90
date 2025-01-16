@@ -51,14 +51,15 @@ module Constants
 
     ! Cut off radius
     real(pr), parameter :: r_cut = 10.0_pr
-    !real(pr), parameter :: pow_r_cut_2 = r_cut * r_cut
+    real(pr), parameter :: pow_r_cut_2 = r_cut * r_cut
 
     ! Correction term : P5(x)
-    real(pr), parameter :: dr       = r_cut * 0.1_pr 
+    real(pr), parameter :: dr       = 5.0_pr!r_cut * 0.3_pr 
     real(pr), parameter :: r_min    = r_cut - dr
     real(pr), parameter :: r_max    = r_cut + dr
     real(pr), parameter :: inv_max_min = 1.0_pr/(r_max - r_min)
-    real(pr), parameter :: pow_r_cut_2 = r_max * r_max
+    real(pr), parameter :: pow_r_max_2 = r_max * r_max
+    real(pr), parameter :: pow_r_min_2 = r_min * r_min
 
     real(pr), parameter :: pi = acos(-1.0_pr) ! 2.0_pr*asin(1.0_pr) also works 
 

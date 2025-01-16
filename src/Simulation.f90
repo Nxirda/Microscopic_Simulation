@@ -266,7 +266,7 @@ contains
         integer :: i, j, i_sym, mi, ni
 
         density = (N_particles) / (Lx  * Ly * Lz) 
-        n_max_density = int(density * (4.0_pr/3.0_pr) * pi * (r_cut ** 3)) * 2
+        n_max_density = int(density * (4.0_pr) * pi * (r_cut ** 3)) * 2
         ! Globally this is density withing a sphere  
 
         allocate(neighbor(1:N_particles, 0:2*n_max_density))
@@ -284,7 +284,7 @@ contains
                             ((positions%y(i) - yj_loc) * (positions%y(i) - yj_loc)) + &
                             ((positions%z(i) - zj_loc) * (positions%z(i) - zj_loc))
 
-                    if (rij_2 < r_cut * r_cut) then
+                    if (rij_2 < pow_r_max_2) then
                         ni = ni+1; mi = 2*ni-1
                         neighbor(i, mi) = j
                         neighbor(i, mi+1) = i_sym
@@ -301,15 +301,14 @@ contains
         deallocate(neighbor)
     end subroutine destroy_verlet_lists
     
-    ! X_loc and other shall be of size ni max
-    ! get dims of neighbor inside for 0 based indexing 
+    !
     function lennard_jones(positions, forces, neighbor)  &
     result(U_LJ)
         type(Soa_Vec3), intent(in) :: positions
         type(Soa_Vec3), intent(inout) :: forces
         integer, dimension(:,:), intent(in) :: neighbor
         integer :: i, j, ni, nj, mi, i_sym
-        real(pr) :: r_2 ! Squared distance
+        real(pr) :: r_2 , P5! Squared distance
 
         real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
                     tmp_fx, tmp_fy, tmp_fz,     &
@@ -320,25 +319,29 @@ contains
         real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
                     potential_14, potential_8,  &   ! Terms for Gradient
                     potential_2                     ! Base value (memoize)
-
-        real(pr), dimension(N_particles) :: x_loc, y_loc, z_loc
         
-        print *, shape(neighbor)
+        ! size of x_loc is then the max_neighbor we got previously
+        real(pr), dimension(size(neighbor, 2)) :: x_loc, y_loc, z_loc
+       
+        x_loc = 0.0; y_loc = 0.0; z_loc = 0.0
+
         U_LJ = 0.0_pr
         ! we need thread_private x,y,z,fx,fy,fz
-        do i = 1, positions%size
-            ni = neighbor(i,0)
-            ! Load non contiguous part into contiguous arrays
-            do j=1, ni, 2
-                !mi      = ni
-                nj      = neighbor(i,ni)
-                i_sym   = neighbor(i, ni+1)
+        do i = 1, N_particles! positions%size
+            ni = neighbor(i,1)
+            mi = 2
 
-                x_loc(j) = positions%x(j) + translations(1, i_sym)
-                y_loc(j) = positions%y(j) + translations(2, i_sym)
-                z_loc(j) = positions%z(j) + translations(3, i_sym)
+            ! Load non contiguous part into contiguous arrays
+            do j=1, ni
+                nj      = neighbor(i, mi)
+                i_sym   = neighbor(i, mi+1)
+                mi = mi+2 
+                
+                x_loc(j) = positions%x(nj) + translations(1, i_sym)
+                y_loc(j) = positions%y(nj) + translations(2, i_sym)
+                z_loc(j) = positions%z(nj) + translations(3, i_sym)
             end do
-            stop 
+
             tmp_x = positions%x(i) 
             tmp_y = positions%y(i)
             tmp_z = positions%z(i)
@@ -363,9 +366,11 @@ contains
                 potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
                 potential_14    = potential_12  * potential_2
-
+                
+                P5 = P5_correction(sqrt(r_2))
+                
                 ! ULJ compute
-                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6)) ! Care P5 term
+                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6))  * P5! Care P5 term
                 
                 ! Gradient compute
                 gradient_potential = potential_14 - potential_8 
@@ -378,7 +383,8 @@ contains
                 tmp_fx = tmp_fx + grad_z
                 tmp_fy = tmp_fy + grad_y
                 tmp_fz = tmp_fz + grad_z
-            end do
+             end do
+
             ! stores of forces
             forces%x(i) = tmp_fx
             forces%y(i) = tmp_fy
@@ -386,6 +392,7 @@ contains
         end do
         ! compute final LJ term for the current iteration
         U_LJ = LJ_const * U_LJ
+        U_LJ = 2 * U_LJ
     end function lennard_jones
     
     ! 
