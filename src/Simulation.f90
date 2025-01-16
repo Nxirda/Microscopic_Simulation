@@ -307,6 +307,7 @@ contains
         type(Soa_Vec3), intent(in) :: positions
         type(Soa_Vec3), intent(inout) :: forces
         integer, dimension(:,:), intent(in) :: neighbor
+        
         integer :: i, j, ni, nj, mi, i_sym
         real(pr) :: r_2 , P5! Squared distance
 
@@ -324,8 +325,15 @@ contains
         real(pr), dimension(size(neighbor, 2)) :: x_loc, y_loc, z_loc
        
         x_loc = 0.0; y_loc = 0.0; z_loc = 0.0
-
+        
+        ! Reset the forces
+        forces%x  = 0.0_pr
+        forces%y  = 0.0_pr
+        forces%z  = 0.0_pr 
+        
+        ! Reset LJ term
         U_LJ = 0.0_pr
+
         ! we need thread_private x,y,z,fx,fy,fz
         do i = 1, N_particles! positions%size
             ni = neighbor(i,1)
@@ -349,9 +357,13 @@ contains
             tmp_fx = forces%x(i)
             tmp_fy = forces%y(i)
             tmp_fz = forces%z(i)
-
+            
+            mi = 2
             ! Computation loop on the contiguous arrays
             do j = 1, ni
+                nj      = neighbor(i, mi)
+                mi      = mi+2 
+
                 dist_x = tmp_x - x_loc(j) 
                 dist_y = tmp_y - y_loc(j) 
                 dist_z = tmp_z - z_loc(j) 
@@ -370,7 +382,7 @@ contains
                 P5 = P5_correction(sqrt(r_2))
                 
                 ! ULJ compute
-                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6))  * P5! Care P5 term
+                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6)) * P5
                 
                 ! Gradient compute
                 gradient_potential = potential_14 - potential_8 
@@ -380,9 +392,13 @@ contains
                 grad_y = gradient_potential * (dist_y * 1.0_pr/r_2)
                 grad_z = gradient_potential * (dist_z * 1.0_pr/r_2)
 
-                tmp_fx = tmp_fx + grad_z
+                tmp_fx = tmp_fx + grad_x
                 tmp_fy = tmp_fy + grad_y
                 tmp_fz = tmp_fz + grad_z
+
+                forces%x(nj) = forces%x(nj) - grad_x
+                forces%y(nj) = forces%y(nj) - grad_y
+                forces%z(nj) = forces%z(nj) - grad_z
              end do
 
             ! stores of forces
