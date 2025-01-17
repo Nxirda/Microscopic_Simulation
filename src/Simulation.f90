@@ -309,7 +309,7 @@ contains
         integer, dimension(:,:), intent(in) :: neighbor
         
         integer :: i, j, ni, nj, mi, i_sym
-        real(pr) :: r_2 , P5! Squared distance
+        real(pr) :: r_2, inv_r2, P5 ! Squared distance
 
         real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
                     tmp_fx, tmp_fy, tmp_fz,     &
@@ -323,8 +323,7 @@ contains
         
         ! size of x_loc is then the max_neighbor we got previously
         real(pr), dimension(size(neighbor, 2)) :: x_loc, y_loc, z_loc
-       
-        x_loc = 0.0; y_loc = 0.0; z_loc = 0.0
+        real(pr), dimension(size(neighbor, 2)) :: fx_loc, fy_loc, fz_loc 
         
         ! Reset the forces
         forces%x  = 0.0_pr
@@ -335,7 +334,8 @@ contains
         U_LJ = 0.0_pr
 
         ! we need thread_private x,y,z,fx,fy,fz
-        do i = 1, N_particles! positions%size
+        !!$ OMP DO REDUCTION(+:U_LJ) 
+        do i = 1, positions%size
             ni = neighbor(i,1)
             mi = 2
 
@@ -358,12 +358,8 @@ contains
             tmp_fy = forces%y(i)
             tmp_fz = forces%z(i)
             
-            mi = 2
             ! Computation loop on the contiguous arrays
             do j = 1, ni
-                nj      = neighbor(i, mi)
-                mi      = mi+2 
-
                 dist_x = tmp_x - x_loc(j) 
                 dist_y = tmp_y - y_loc(j) 
                 dist_z = tmp_z - z_loc(j) 
@@ -371,51 +367,63 @@ contains
                 r_2 = dist_x * dist_x &
                     + dist_y * dist_y &
                     + dist_z * dist_z
+
+                inv_r2 = 1.0_pr/r_2 
                 
                 ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = pow_r_2       * (1.0_pr/r_2)
+                potential_2     = pow_r_2       * inv_r2
                 potential_6     = potential_2   * potential_2 * potential_2
                 potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
                 potential_14    = potential_12  * potential_2
                 
-                P5 = P5_correction(sqrt(r_2))
-                
+                ! Maybe do two loops instead of branching ^^
+                !if((r_2 > pow_r_min_2) .AND. (r_2 < pow_r_max_2)) then
+                !    P5 = P5_correction(sqrt(r_2))
+                !else 
+                !    P5 = 1.0_pr;
+                !end if
                 ! ULJ compute
-                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6)) * P5
+                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6)) !* P5
                 
                 ! Gradient compute
                 gradient_potential = potential_14 - potential_8 
                 gradient_potential = epsilon_forces * gradient_potential
             
-                grad_x = gradient_potential * (dist_x * 1.0_pr/r_2)
-                grad_y = gradient_potential * (dist_y * 1.0_pr/r_2)
-                grad_z = gradient_potential * (dist_z * 1.0_pr/r_2)
+                grad_x = gradient_potential * (dist_x * inv_r2)
+                grad_y = gradient_potential * (dist_y * inv_r2)
+                grad_z = gradient_potential * (dist_z * inv_r2)
+                
+                ! This is storing fx(i) and fx(j)
+                tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x
+                tmp_fy = tmp_fy + grad_y;   fy_loc(j) = grad_y
+                tmp_fz = tmp_fz + grad_z;   fz_loc(j) = grad_z
 
-                tmp_fx = tmp_fx + grad_x
-                tmp_fy = tmp_fy + grad_y
-                tmp_fz = tmp_fz + grad_z
-
-                forces%x(nj) = forces%x(nj) - grad_x
-                forces%y(nj) = forces%y(nj) - grad_y
-                forces%z(nj) = forces%z(nj) - grad_z
-             end do
+            end do
+            
+            ! In order to make the above loop vectorize correctly
+            mi=2
+            do j=1, ni
+                nj      = neighbor(i, mi)
+                i_sym   = neighbor(i, mi+1)
+                mi      = mi+2 
+                
+                forces%x(nj) = forces%x(nj) - fx_loc(j)
+                forces%y(nj) = forces%y(nj) - fy_loc(j)
+                forces%z(nj) = forces%z(nj) - fz_loc(j)
+            end do
 
             ! stores of forces
             forces%x(i) = tmp_fx
             forces%y(i) = tmp_fy
             forces%z(i) = tmp_fz
         end do
+        !!$ OMP END DO
         ! compute final LJ term for the current iteration
-        U_LJ = LJ_const * U_LJ
-        U_LJ = 2 * U_LJ
+        ! the factor 2 is because we dont compute U_LJ (i -> j) and (j -> i)
+        U_LJ = 2 * (LJ_const * U_LJ)
     end function lennard_jones
     
-    ! 
-    !subroutine domain_decomposition
-    !
-    !end subroutine domain_decomposition
-
     ! Actual simulation progression function (update positions etc)
     ! we can do multiple time steps algorithm with strong interactions beeing
     ! the ones for lennard jones at cur_off_radius - delta_t and the weak ones
