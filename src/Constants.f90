@@ -63,7 +63,8 @@ module Constants
     real(pr), parameter :: pi = acos(-1.0_pr) ! 2.0_pr*asin(1.0_pr) also works 
 
     ! Angular momentum & molecular dynamics
-    real(pr), parameter :: dt = 1.0e-15_pr      ! 1 femto seconds
+    real(pr), parameter :: dt = 1.0_pr !1.0e-15_pr if it was 1 femto seconds
+    ! It seems like 1 is correct ^^
     real(pr), parameter :: mass = 18.0_pr       ! 
     real(pr), parameter :: CONSTANT_R = 0.00199_pr
     real(pr), parameter :: CONVERSION_FORCE = 0.0001_pr * 4.186_pr

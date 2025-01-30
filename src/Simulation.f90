@@ -254,10 +254,12 @@ contains
 
     ! When we enter, r_cut shall be defined as r_cut + delta_r to build
     ! the right lists. R_cut is therefore r_long
-    function verlet_lists_naive(positions) result(neighbor)
+    subroutine verlet_lists_naive(positions, neighbor, nb_elems) 
+    !result(neighbor)
         type(Soa_Vec3), intent(in) :: positions
         real(pr) :: density 
         integer, allocatable, dimension(:,:) :: neighbor
+        integer, dimension(:) :: nb_elems 
 
         integer :: n_max_density
         real(pr) :: xj_loc, yj_loc, zj_loc, pos_x, pos_y, pos_z, rij_2, &
@@ -265,20 +267,23 @@ contains
         
         integer :: i, j, i_sym, mi, ni
 
-        density = (N_particles) / (Lx  * Ly * Lz) 
+        density = (N_particles) / (Lx  * Ly * Lz)
+        ! Globally this is density withing a sphere  
         n_max_density = int(density * (4.0_pr) * pi * (r_cut ** 3)) * 2
 
         if(n_max_density < 1) then
             print *, "No particles in cut off radius"
             stop 1
         end if
-        ! Globally this is density withing a sphere  
 
-        allocate(neighbor(1:N_particles, 0:3*n_max_density))
-        neighbor = 0
+        allocate(neighbor(1:N_particles, 1:3*n_max_density))
+        !allocate(nb_elems(1:N_particles))
+
+        !neighbor = 0
 
         do i=1, N_particles 
-            ni = neighbor(i, 0)
+            !ni = neighbor(i, 0)
+            ni = nb_elems(i)
             pos_x = positions%x(i)
             pos_y = positions%y(i)
             pos_z = positions%z(i)
@@ -304,17 +309,22 @@ contains
                     end if
                 end do
             end do
-            neighbor(i, 0) = ni ! Save actual number of neighbor for particle i
+            !neighbor(i, 0) = ni
+            nb_elems(i) = ni ! Save actual number of neighbor for particle i
         end do
-    end function verlet_lists_naive
+    end subroutine verlet_lists_naive
     
     !
     recursive subroutine quick_sort_verlet_lists(distances, neighbor, first, last) 
         integer, intent(in) :: first,last
-        real(pr), dimension(:), intent(inout) :: distances
-        integer, dimension(:), intent(inout)  :: neighbor
+        real(pr), dimension(last), intent(inout) :: distances
+        integer, dimension(last), intent(inout)  :: neighbor
         real(pr) :: tmp, x
         integer :: i, j, neigh_i, neigh_j, tmp_neigh
+        
+        if (last .EQ. 0) then
+            return
+        end if
 
         x = distances((first + last) / 2)
         i = first; j = last
@@ -330,6 +340,7 @@ contains
             if(i >= j) exit
             ! swap distances
             tmp = distances(i); distances(i) = distances(j); distances(j) = tmp
+
             ! swap indexes
             neigh_i = 2*i-1; neigh_j = 2*j-1
             tmp_neigh = neighbor(neigh_i) 
@@ -351,46 +362,48 @@ contains
     end subroutine quick_sort_verlet_lists
 
     !
-    subroutine sort_verlet_lists(positions, neighbor, limit_idx)
+    subroutine sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
         type(Soa_Vec3), intent(in) :: positions
         integer, intent(inout), dimension(:,:) :: neighbor
         integer, intent(inout), dimension(:) :: limit_idx
+        integer, intent(in), dimension(:) :: nb_elems
  
         integer :: i, j,mi, ni, nj, i_sym, tmp_lim
         real(pr) :: tmp_x, tmp_y, tmp_z, &
                     dist_x, dist_y, dist_z
 
-        real(pr), dimension(size(neighbor, 2))  :: x_loc, y_loc, z_loc
-        real(pr), dimension(size(neighbor, 2)) :: dist_sq_sorted
+        !real(pr), dimension(size(neighbor, 2))  :: x_loc, y_loc, z_loc
+        real(pr), dimension(size(neighbor, 2)) :: dist_sq
         
-        limit_idx = 0
+        limit_idx = 1
         do i=1, N_particles
-            ni = neighbor(i,1)
-            mi = 2
+            ni = nb_elems(i)
+            mi=1
             
             tmp_x = positions%x(i)
             tmp_y = positions%y(i)
             tmp_z = positions%z(i)
-            tmp_lim = limit_idx(i)
+            tmp_lim = 0
             ! Load non contiguous part into contiguous arrays
             do j=1, ni
                 nj      = neighbor(i, mi)
                 i_sym   = neighbor(i, mi+1)
-                mi = mi+2                
+                mi = mi+2       
+
                 dist_x = tmp_x - positions%x(nj) + translations(1, i_sym)
                 dist_y = tmp_y - positions%y(nj) + translations(2, i_sym)
                 dist_z = tmp_z - positions%z(nj) + translations(3, i_sym)
  
-                dist_sq_sorted(j) = dist_x * dist_x &
-                                    + dist_y * dist_y &
-                                    + dist_z * dist_z
+                dist_sq(j) = dist_x * dist_x &
+                           + dist_y * dist_y &
+                           + dist_z * dist_z
 
-                if(dist_sq_sorted(j) < pow_r_min_2 ) then
+                if(dist_sq(j) < pow_r_min_2 ) then
                     tmp_lim = tmp_lim + 1
                 end if
             end do
-            limit_idx(i) = tmp_lim
-            call quick_sort_verlet_lists(dist_sq_sorted, neighbor(i, 2:ni), 1, ni)
+            limit_idx(i) = tmp_lim 
+            call quick_sort_verlet_lists(dist_sq, neighbor(i, 1:2*ni), 1, ni)
         end do
     end subroutine sort_verlet_lists
     
@@ -400,249 +413,15 @@ contains
         deallocate(neighbor)
     end subroutine destroy_verlet_lists
     
-    !
-    function lennard_jones(positions, forces, neighbor)  &
-    result(U_LJ)
-        type(Soa_Vec3), intent(in) :: positions
-        type(Soa_Vec3), intent(inout) :: forces
-        integer, dimension(:,:), intent(in) :: neighbor
-        
-        integer :: i, j, ni, nj, mi, i_sym
-        real(pr) :: r_ij2, inv_rij2 ! Squared distance
-
-        real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
-                    tmp_fx, tmp_fy, tmp_fz,     &
-                    dist_x, dist_y, dist_z,     &
-                    grad_x, grad_y, grad_z
-
-        real(pr) :: U_LJ, gradient_potential              
-        real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
-                    potential_14, potential_8,  &   ! Terms for Gradient
-                    potential_2                     ! Base value (memoize)
-        
-        ! size of x_loc is then the max_neighbor we got previously
-        real(pr), dimension(size(neighbor, 2)) :: x_loc, y_loc, z_loc
-        real(pr), dimension(size(neighbor, 2)) :: fx_loc, fy_loc, fz_loc 
-        
-        ! Reset the forces
-        forces%x  = 0.0_pr
-        forces%y  = 0.0_pr
-        forces%z  = 0.0_pr 
-        
-        ! Reset LJ term
-        U_LJ = 0.0_pr
-        
-        ! we need thread_private x,y,z,fx,fy,fz
-        !!$ OMP DO REDUCTION(+:U_LJ) 
-        do i = 1, positions%size
-            ni = neighbor(i,1)
-            mi = 2
-
-            ! Load non contiguous part into contiguous arrays
-            do j=1, ni
-                nj      = neighbor(i, mi)
-                i_sym   = neighbor(i, mi+1)
-                mi = mi+2 
-                
-                x_loc(j) = positions%x(nj) + translations(1, i_sym)
-                y_loc(j) = positions%y(nj) + translations(2, i_sym)
-                z_loc(j) = positions%z(nj) + translations(3, i_sym)
-            end do
-            
-            ! Extract loop invariant
-            tmp_x = positions%x(i); tmp_fx = forces%x(i)
-            tmp_y = positions%y(i); tmp_fy = forces%y(i)
-            tmp_z = positions%z(i); tmp_fz = forces%z(i)
-
-            ! Computation loop on the contiguous arrays
-            do j = 1, ni
-                dist_x = tmp_x - x_loc(j) 
-                dist_y = tmp_y - y_loc(j) 
-                dist_z = tmp_z - z_loc(j) 
- 
-                r_ij2 = dist_x * dist_x &
-                    + dist_y * dist_y &
-                    + dist_z * dist_z
-
-                inv_rij2 = 1.0_pr/r_ij2
-                
-                ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = pow_r_2       * inv_rij2
-                potential_6     = potential_2   * potential_2 * potential_2
-                potential_8     = potential_6   * potential_2
-                potential_12    = potential_6   * potential_6
-                potential_14    = potential_12  * potential_2 
-                
-                ! ULJ compute
-                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) + delta_U) 
-                
-                ! Gradient compute
-                gradient_potential = potential_14 - potential_8 
-                gradient_potential = epsilon_forces * gradient_potential
-            
-                grad_x = gradient_potential * (dist_x * inv_rij2)
-                grad_y = gradient_potential * (dist_y * inv_rij2)
-                grad_z = gradient_potential * (dist_z * inv_rij2)
-                
-                ! This is storing fx(i) and fx(j)
-                tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x
-                tmp_fy = tmp_fy + grad_y;   fy_loc(j) = grad_y
-                tmp_fz = tmp_fz + grad_z;   fz_loc(j) = grad_z
-
-            end do
-            
-            ! In order to make the above loop vectorize correctly
-            mi=2
-            do j=1, ni
-                nj      = neighbor(i, mi)
-                i_sym   = neighbor(i, mi+1)
-                mi      = mi+2 
-                
-                forces%x(nj) = forces%x(nj) - fx_loc(j)
-                forces%y(nj) = forces%y(nj) - fy_loc(j)
-                forces%z(nj) = forces%z(nj) - fz_loc(j)
-            end do
-
-            ! stores of forces
-            forces%x(i) = tmp_fx
-            forces%y(i) = tmp_fy
-            forces%z(i) = tmp_fz
-        end do
-        !!$ OMP END DO
-        ! compute final LJ term for the current iteration
-        ! the factor 2 is because we dont compute U_LJ (i -> j) and (j -> i)
-        U_LJ = 2 * (LJ_const * U_LJ)
-    end function lennard_jones
-    
-    ! This replica of the previous LJ function actually takes the P5 term into
-    ! consideration for the point included between r_cut - delta_r and r_cut
-    ! + delta_r
-    function lennard_jones_sigmoid(positions, forces, neighbor)  &
-    result(U_LJ)
-        type(Soa_Vec3), intent(in) :: positions
-        type(Soa_Vec3), intent(inout) :: forces
-        integer, dimension(:,:), intent(in) :: neighbor
-        
-        integer :: i, j, ni, nj, mi, i_sym
-        real(pr) :: r_ij2, inv_rij2, P5 ! Squared distance
-
-        real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
-                    tmp_fx, tmp_fy, tmp_fz,     &
-                    dist_x, dist_y, dist_z,     &
-                    grad_x, grad_y, grad_z
-
-        real(pr) :: U_LJ, gradient_potential              
-        real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
-                    potential_14, potential_8,  &   ! Terms for Gradient
-                    potential_2                     ! Base value (memoize)
-        
-        ! size of x_loc is then the max_neighbor we got previously
-        real(pr), dimension(size(neighbor, 2)) :: x_loc, y_loc, z_loc
-        real(pr), dimension(size(neighbor, 2)) :: fx_loc, fy_loc, fz_loc 
-        
-        ! Reset the forces
-        forces%x  = 0.0_pr
-        forces%y  = 0.0_pr
-        forces%z  = 0.0_pr 
-        
-        ! Reset LJ term
-        U_LJ = 0.0_pr
-
-        ! we need thread_private x,y,z,fx,fy,fz
-        do i = 1, positions%size
-            ni = neighbor(i,1)
-            mi = 2
-
-            ! Load non contiguous part into contiguous arrays
-            do j=1, ni
-                nj      = neighbor(i, mi)
-                i_sym   = neighbor(i, mi+1)
-                mi = mi+2 
-                
-                x_loc(j) = positions%x(nj) + translations(1, i_sym)
-                y_loc(j) = positions%y(nj) + translations(2, i_sym)
-                z_loc(j) = positions%z(nj) + translations(3, i_sym)
-            end do
-            
-            ! Extract loop invariant
-            tmp_x = positions%x(i); tmp_fx = forces%x(i)
-            tmp_y = positions%y(i); tmp_fy = forces%y(i)
-            tmp_z = positions%z(i); tmp_fz = forces%z(i)
-
-            ! Computation loop on the contiguous arrays
-            do j = 1, ni
-                dist_x = tmp_x - x_loc(j) 
-                dist_y = tmp_y - y_loc(j) 
-                dist_z = tmp_z - z_loc(j) 
- 
-                r_ij2 = dist_x * dist_x &
-                    + dist_y * dist_y &
-                    + dist_z * dist_z
-
-                inv_rij2 = 1.0_pr/r_ij2
-                
-                ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = pow_r_2       * inv_rij2
-                potential_6     = potential_2   * potential_2 * potential_2
-                potential_8     = potential_6   * potential_2
-                potential_12    = potential_6   * potential_6
-                potential_14    = potential_12  * potential_2
-                
-                ! Maybe do two loops instead of branching ^^
-                if((r_ij2 > pow_r_min_2) .AND. (r_ij2 < pow_r_max_2)) then
-                    P5 = P5_correction(sqrt(r_ij2))
-                else 
-                    P5 = 1.0_pr;
-                end if
-
-                ! ULJ compute
-                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) * P5 + delta_U) 
-                
-                ! Gradient compute
-                gradient_potential = potential_14 - potential_8 
-                gradient_potential = epsilon_forces * gradient_potential
-            
-                grad_x = gradient_potential * (dist_x * inv_rij2)
-                grad_y = gradient_potential * (dist_y * inv_rij2)
-                grad_z = gradient_potential * (dist_z * inv_rij2)
-                
-                ! This is storing fx(i) and fx(j)
-                tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x
-                tmp_fy = tmp_fy + grad_y;   fy_loc(j) = grad_y
-                tmp_fz = tmp_fz + grad_z;   fz_loc(j) = grad_z
-
-            end do
-            
-            ! In order to make the above loop vectorize correctly
-            mi=2
-            do j=1, ni
-                nj      = neighbor(i, mi)
-                i_sym   = neighbor(i, mi+1)
-                mi      = mi+2 
-                
-                forces%x(nj) = forces%x(nj) - fx_loc(j)
-                forces%y(nj) = forces%y(nj) - fy_loc(j)
-                forces%z(nj) = forces%z(nj) - fz_loc(j)
-            end do
-
-            ! stores of forces
-            forces%x(i) = tmp_fx
-            forces%y(i) = tmp_fy
-            forces%z(i) = tmp_fz
-        end do
-        ! compute final LJ term for the current iteration
-        ! the factor 2 is because we dont compute U_LJ (i -> j) and (j -> i)
-        U_LJ = 2 * (LJ_const * U_LJ)
-    end function lennard_jones_sigmoid
-    
     ! This replica of the previous LJ function actually takes the P5 term into
     ! consideration for the point included between r_cut - delta_r and r_cut
     ! + delta_r and takes a sorted array as a param in order to avoid branching
-    function lennard_jones_sorted(positions, forces, neighbor, limit_idx)  &
+    function lennard_jones_sorted(positions, forces, neighbor, nb_elems,limit_idx)  &
     result(U_LJ)
         type(Soa_Vec3), intent(in) :: positions
         type(Soa_Vec3), intent(inout) :: forces
         integer, dimension(:,:), intent(in) :: neighbor
+        integer, dimension(:), intent(in) :: nb_elems
         integer, dimension(:), intent(in) :: limit_idx
         
         integer :: i, j, ni, nj, mi, i_sym, lim_i
@@ -661,25 +440,25 @@ contains
         ! size of x_loc is then the max_neighbor we got previously
         ! ie neighbor dim / 2 to take the space for sym images into
         ! account
-        real(pr), dimension(size(neighbor, 2)/2) :: x_loc, y_loc, z_loc
-        real(pr), dimension(size(neighbor, 2)/2) :: fx_loc, fy_loc, fz_loc 
+        real(pr), dimension(size(neighbor, 2)) :: x_loc, y_loc, z_loc
+        real(pr), dimension(size(neighbor, 2)) :: fx_loc, fy_loc, fz_loc 
         
         ! Reset the forces
         forces%x  = 0.0_pr
         forces%y  = 0.0_pr
-        forces%z  = 0.0_pr 
+        forces%z  = 0.0_pr
         
         ! Reset LJ term
         U_LJ = 0.0_pr
 
         ! we need thread_private x,y,z,fx,fy,fz
         do i = 1, positions%size
-            ni = neighbor(i,1)
+            ni = nb_elems(i)
+            mi=1
             lim_i = limit_idx(i)
-            mi = 2
-
+            
             ! Load non contiguous part into contiguous arrays for points
-            ! withing rc - dr
+            ! withing rc + dr
             do j=1, ni
                 nj      = neighbor(i, mi)
                 i_sym   = neighbor(i, mi+1)
@@ -689,15 +468,14 @@ contains
                 y_loc(j) = positions%y(nj) + translations(2, i_sym)
                 z_loc(j) = positions%z(nj) + translations(3, i_sym)
             end do
-            
+
             ! Extract loop invariant
             tmp_x = positions%x(i); tmp_fx = forces%x(i)
             tmp_y = positions%y(i); tmp_fy = forces%y(i)
             tmp_z = positions%z(i); tmp_fz = forces%z(i)
-
+            
             ! Computation loop on the contiguous arrays
-            do j = 1, lim_i
-                
+            do j = 1, lim_i!ni !lim_i
                 dist_x = tmp_x - x_loc(j)
                 dist_y = tmp_y - y_loc(j)
                 dist_z = tmp_z - z_loc(j)
@@ -731,19 +509,17 @@ contains
                 tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x
                 tmp_fy = tmp_fy + grad_y;   fy_loc(j) = grad_y
                 tmp_fz = tmp_fz + grad_z;   fz_loc(j) = grad_z
-
             end do
 
             ! Computation loop for the points between rc - dr and rc + dr
-            do j = lim_i, ni
-
+            do j = lim_i+1, ni
                 dist_x = tmp_x - x_loc(j)
                 dist_y = tmp_y - y_loc(j)
                 dist_z = tmp_z - z_loc(j)
               
                 r_ij2 = dist_x * dist_x &
-                        + dist_y * dist_y &
-                        + dist_z * dist_z
+                      + dist_y * dist_y &
+                      + dist_z * dist_z
                
                 inv_rij2 = 1.0_pr/r_ij2
                 
@@ -774,7 +550,7 @@ contains
             end do
             
             ! In order to make the above loop vectorize correctly
-            mi=2
+            mi=1
             do j=1, ni
                 nj      = neighbor(i, mi)
                 i_sym   = neighbor(i, mi+1)
@@ -795,82 +571,17 @@ contains
         U_LJ = 2 * (LJ_const * U_LJ)
     end function lennard_jones_sorted
 
-    ! Actual simulation progression function (update positions etc)
-    ! we can do multiple time steps algorithm with strong interactions beeing
-    ! the ones for lennard jones at cur_off_radius - delta_t and the weak ones
-    ! beeing in the transition zone of the rc (between rc - delta_r and rc + delta_r)
-    subroutine velocity_verlet(positions, forces, momentum, n_steps, m_steps, &
-                                output_frequency)
+    subroutine print_matrix(A)
 
-        type(Soa_Vec3), intent(inout) :: positions, forces, momentum 
-        integer, intent(in) :: n_steps, m_steps, output_frequency
-        integer, allocatable, dimension(:,:) :: neighbor
-        
-        integer :: steps, i
-        real(pr) :: U_K, T, U_LJ, tmp_px, tmp_py, tmp_pz
+        integer, intent(in) :: A(:,:)
 
-        real(pr), parameter :: half_dt = (1.0_pr/2.0_pr) * dt
-        
-        neighbor = verlet_lists_naive(positions)
+        integer :: i
 
-        !call sort_verlet_lists(positions, neighbor)
-        !stop
-
-        steps = 0
-        do while (steps < n_steps)
-            ! Compute the forces F(t)
-            U_LJ = lennard_jones(positions, forces, neighbor)
-            
-            do i = 1, N_particles
-                tmp_px = momentum%x(i) 
-                tmp_py = momentum%y(i)
-                tmp_pz = momentum%z(i) 
-
-                ! Update kinetic momentum for half the time step dt
-                tmp_px = tmp_px - half_dt * forces%x(i)
-                tmp_py = tmp_py - half_dt * forces%y(i)
-                tmp_pz = tmp_pz - half_dt * forces%z(i)
-
-                ! Update of the positions
-                positions%x(i) = positions%x(i) + tmp_px/mass * dt
-                positions%y(i) = positions%y(i) + tmp_py/mass * dt
-                positions%z(i) = positions%z(i) + tmp_pz/mass * dt
-
-                momentum%x(i) = tmp_px 
-                momentum%y(i) = tmp_px
-                momentum%z(i) = tmp_pz
-            end do
-            
-            ! Update the forces (F(t+dt))
-            U_LJ = lennard_jones(positions, forces, neighbor)
-            
-            do i = 1, N_particles
-                ! Re update of the angular momentum
-                momentum%x(i) = momentum%x(i) - half_dt * forces%x(i)
-                momentum%y(i) = momentum%y(i) - half_dt * forces%y(i)
-                momentum%z(i) = momentum%z(i) - half_dt * forces%z(i)
-            end do
-            
-            if(modulo(steps, m_steps) == 0) then
-                call Berendsen_Thermostat(momentum)
-            end if
-
-            ! Total angular momentum and temperature
-            call kinetic(momentum, U_K, T)
-            
-            if(modulo(steps, output_frequency) == 0) then 
-                call output_pdb(positions%size, L, L, L, steps, &
-                                positions%x, positions%y, positions%z)
-            end if
-
-            steps = steps +1
+        do i = 1, size(A,1)
+            print *, A(i, :)
         end do
-
-        call print_results(forces, momentum, U_LJ, U_K, T)
-
-        call destroy_verlet_lists(neighbor)
-    end subroutine velocity_verlet
-
+    end subroutine print_matrix
+    
     ! Actual simulation progression function (update positions etc)
     ! we can do multiple time steps algorithm with strong interactions beeing
     ! the ones for lennard jones at cur_off_radius - delta_t and the weak ones
@@ -882,20 +593,22 @@ contains
         integer, intent(in) :: n_steps, m_steps, output_frequency
         integer, allocatable, dimension(:,:) :: neighbor
         integer, dimension(N_particles) :: limit_idx
+        integer, dimension(N_particles) :: nb_elems
+
         integer :: steps, i
         real(pr) :: U_K, T, U_LJ, tmp_px, tmp_py, tmp_pz
 
         real(pr), parameter :: half_dt = (1.0_pr/2.0_pr) * dt
         
-        neighbor = verlet_lists_naive(positions)
-
-        call sort_verlet_lists(positions, neighbor, limit_idx)
+        nb_elems = 0
+        !neighbor =
+        call verlet_lists_naive(positions, neighbor, nb_elems)
+        call sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
         
         steps = 0
         do while (steps < n_steps)
             ! Compute the forces F(t)
-            !U_LJ = lennard_jones_sorted(positions, forces, neighbor, limit_idx)
-            U_LJ = lennard_jones(positions, forces, neighbor)
+            U_LJ = lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx)
             
             do i = 1, N_particles
                 tmp_px = momentum%x(i) 
@@ -906,11 +619,16 @@ contains
                 tmp_px = tmp_px - half_dt * forces%x(i)
                 tmp_py = tmp_py - half_dt * forces%y(i)
                 tmp_pz = tmp_pz - half_dt * forces%z(i)
-
+                
+                print *, positions%x(i)
+                print *, dt, half_dt
+                print *, tmp_px, momentum%x(i)
                 ! Update of the positions
                 positions%x(i) = positions%x(i) + tmp_px/mass * dt
                 positions%y(i) = positions%y(i) + tmp_py/mass * dt
                 positions%z(i) = positions%z(i) + tmp_pz/mass * dt
+                print *, positions%x(i)
+                print *
 
                 momentum%x(i) = tmp_px 
                 momentum%y(i) = tmp_px
@@ -918,8 +636,7 @@ contains
             end do
             
             ! Update the forces (F(t+dt))
-            !U_LJ = lennard_jones_sorted(positions, forces, neighbor, limit_idx)
-            U_LJ = lennard_jones(positions, forces, neighbor)
+            U_LJ = lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx)
             do i = 1, N_particles
                 ! Re update of the angular momentum
                 momentum%x(i) = momentum%x(i) - half_dt * forces%x(i)
@@ -968,15 +685,15 @@ program Simulation
         call print_infos(N_particles, input_file, output_file)
     end if
     
-    call system_clock(count=t_1)
+    !call system_clock(count=t_1)
 
-    call velocity_verlet(positions, forces, momentums, simulation_steps, thermostat_steps, output_frequency)
+    !call velocity_verlet(positions, forces, momentums, simulation_steps, thermostat_steps, output_frequency)
     
-    call system_clock(count=t_2)
-    t_elapsed = t_2 - t_1
+    !call system_clock(count=t_2)
+    !t_elapsed = t_2 - t_1
     
-    print *, t_elapsed, 'microseconds for sequential version'
-    print *
+    !print *, t_elapsed, 'microseconds for sequential version'
+    !print *
 
     call system_clock(count=t_1)
 
