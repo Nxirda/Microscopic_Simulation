@@ -268,8 +268,8 @@ contains
         integer :: i, j, i_sym, mi, ni
 
         density = (N_particles) / (Lx  * Ly * Lz)
-        ! Globally this is density withing a sphere  
-        n_max_density = int(density * (4.0_pr) * pi * (r_cut ** 3)) * 2
+        ! Globally this is density within a sphere  
+        n_max_density = int(density * (4.0_pr) * pi * (r_max ** 3)) * 2
 
         if(n_max_density < 1) then
             print *, "No particles in cut off radius"
@@ -277,12 +277,10 @@ contains
         end if
 
         allocate(neighbor(1:N_particles, 1:3*n_max_density))
-        !allocate(nb_elems(1:N_particles))
 
-        !neighbor = 0
+        nb_elems = 0
 
         do i=1, N_particles 
-            !ni = neighbor(i, 0)
             ni = nb_elems(i)
             pos_x = positions%x(i)
             pos_y = positions%y(i)
@@ -309,7 +307,6 @@ contains
                     end if
                 end do
             end do
-            !neighbor(i, 0) = ni
             nb_elems(i) = ni ! Save actual number of neighbor for particle i
         end do
     end subroutine verlet_lists_naive
@@ -372,7 +369,6 @@ contains
         real(pr) :: tmp_x, tmp_y, tmp_z, &
                     dist_x, dist_y, dist_z
 
-        !real(pr), dimension(size(neighbor, 2))  :: x_loc, y_loc, z_loc
         real(pr), dimension(size(neighbor, 2)) :: dist_sq
         
         limit_idx = 1
@@ -384,7 +380,7 @@ contains
             tmp_y = positions%y(i)
             tmp_z = positions%z(i)
             tmp_lim = 0
-            ! Load non contiguous part into contiguous arrays
+            
             do j=1, ni
                 nj      = neighbor(i, mi)
                 i_sym   = neighbor(i, mi+1)
@@ -452,10 +448,10 @@ contains
         U_LJ = 0.0_pr
 
         ! we need thread_private x,y,z,fx,fy,fz
-        do i = 1, positions%size
+        do i = 1, N_particles !positions%size
             ni = nb_elems(i)
-            mi=1
             lim_i = limit_idx(i)
+            mi=1
             
             ! Load non contiguous part into contiguous arrays for points
             ! withing rc + dr
@@ -570,17 +566,6 @@ contains
         ! the factor 2 is because we dont compute U_LJ (i -> j) and (j -> i)
         U_LJ = 2 * (LJ_const * U_LJ)
     end function lennard_jones_sorted
-
-    subroutine print_matrix(A)
-
-        integer, intent(in) :: A(:,:)
-
-        integer :: i
-
-        do i = 1, size(A,1)
-            print *, A(i, :)
-        end do
-    end subroutine print_matrix
     
     ! Actual simulation progression function (update positions etc)
     ! we can do multiple time steps algorithm with strong interactions beeing
@@ -600,8 +585,6 @@ contains
 
         real(pr), parameter :: half_dt = (1.0_pr/2.0_pr) * dt
         
-        nb_elems = 0
-        !neighbor =
         call verlet_lists_naive(positions, neighbor, nb_elems)
         call sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
         
@@ -620,15 +603,10 @@ contains
                 tmp_py = tmp_py - half_dt * forces%y(i)
                 tmp_pz = tmp_pz - half_dt * forces%z(i)
                 
-                print *, positions%x(i)
-                print *, dt, half_dt
-                print *, tmp_px, momentum%x(i)
                 ! Update of the positions
                 positions%x(i) = positions%x(i) + tmp_px/mass * dt
                 positions%y(i) = positions%y(i) + tmp_py/mass * dt
                 positions%z(i) = positions%z(i) + tmp_pz/mass * dt
-                print *, positions%x(i)
-                print *
 
                 momentum%x(i) = tmp_px 
                 momentum%y(i) = tmp_px
@@ -684,16 +662,6 @@ program Simulation
     if (verbose) then
         call print_infos(N_particles, input_file, output_file)
     end if
-    
-    !call system_clock(count=t_1)
-
-    !call velocity_verlet(positions, forces, momentums, simulation_steps, thermostat_steps, output_frequency)
-    
-    !call system_clock(count=t_2)
-    !t_elapsed = t_2 - t_1
-    
-    !print *, t_elapsed, 'microseconds for sequential version'
-    !print *
 
     call system_clock(count=t_1)
 
