@@ -186,15 +186,13 @@ contains
                                1.0_pr/(2.0_pr * CONVERSION_FORCE)
 
         TEMP_CONSTANT = 1.0_pr/(N_df * CONSTANT_R)
-        
         U_K = 0.0_pr
-        T = 0.0_pr
+        T   = 0.0_pr
         
         do i=1, momentum%size
             px_2 = momentum%x(i) * momentum%x(i)
             py_2 = momentum%y(i) * momentum%y(i)
             pz_2 = momentum%z(i) * momentum%z(i)
-
             U_K = U_K + ((px_2 + py_2 + pz_2) * (1.0_pr/mass))
         end do
 
@@ -223,8 +221,7 @@ contains
         real(pr) :: P
         real(pr) :: r, r_2, r_3, r_4, r_5
         
-        r = (x - r_min) * inv_max_min
-
+        r   = (x - r_min) * inv_max_min
         r_2 = r     * r
         r_3 = r_2   * r
         r_4 = r_2   * r_2
@@ -232,7 +229,6 @@ contains
 
         P = 1.0_pr - 10.0_pr * r_3 + 15.0_pr * r_4 - 6.0_pr * r_5
     end function
-
     
     ! Ensure for periodic conditions that the particles dont leave the box
     subroutine fix_coordinates(positions)
@@ -276,7 +272,7 @@ contains
             stop 1
         end if
 
-        allocate(neighbor(1:N_particles, 1:3*n_max_density))
+        allocate(neighbor(1:N_particles, 1:2*n_max_density))
 
         nb_elems = 0
 
@@ -300,7 +296,7 @@ contains
                             (y_ij * y_ij) + &
                             (z_ij * z_ij)
 
-                    if (rij_2 < pow_r_max_2 .AND. rij_2 > 0.0_pr) then
+                    if ((rij_2 < pow_r_max_2) .AND. (rij_2 > 0.0_pr)) then
                         ni = ni+1; mi = 2*ni-1
                         neighbor(i, mi) = j
                         neighbor(i, mi+1) = i_sym
@@ -374,7 +370,7 @@ contains
         limit_idx = 1
         do i=1, N_particles
             ni = nb_elems(i)
-            mi=1
+            mi = 1
             
             tmp_x = positions%x(i)
             tmp_y = positions%y(i)
@@ -394,7 +390,7 @@ contains
                            + dist_y * dist_y &
                            + dist_z * dist_z
 
-                if(dist_sq(j) < pow_r_min_2 ) then
+                if(dist_sq(j) < pow_r_min_2) then
                     tmp_lim = tmp_lim + 1
                 end if
             end do
@@ -443,7 +439,6 @@ contains
         forces%x  = 0.0_pr
         forces%y  = 0.0_pr
         forces%z  = 0.0_pr
-        
         ! Reset LJ term
         U_LJ = 0.0_pr
 
@@ -471,25 +466,24 @@ contains
             tmp_z = positions%z(i); tmp_fz = forces%z(i)
             
             ! Computation loop on the contiguous arrays
-            do j = 1, lim_i!ni !lim_i
+            do j = 1, lim_i
                 dist_x = tmp_x - x_loc(j)
                 dist_y = tmp_y - y_loc(j)
                 dist_z = tmp_z - z_loc(j)
                 
                 r_ij2 = dist_x * dist_x &
-                        + dist_y * dist_y &
-                        + dist_z * dist_z
-
+                      + dist_y * dist_y &
+                      + dist_z * dist_z
 
                 inv_rij2 = 1.0_pr/r_ij2
                 
                 ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = pow_r_2       * inv_rij2
+                potential_2     = sigma_squared       * inv_rij2
                 potential_6     = potential_2   * potential_2 * potential_2
                 potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
                 potential_14    = potential_12  * potential_2
-                 
+                
                 ! ULJ compute
                 U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) + delta_U) 
                 
@@ -520,7 +514,7 @@ contains
                 inv_rij2 = 1.0_pr/r_ij2
                 
                 ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = pow_r_2       * inv_rij2
+                potential_2     = sigma_squared       * inv_rij2
                 potential_6     = potential_2   * potential_2 * potential_2
                 potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
@@ -563,8 +557,7 @@ contains
             forces%z(i) = tmp_fz
         end do
         ! compute final LJ term for the current iteration
-        ! the factor 2 is because we dont compute U_LJ (i -> j) and (j -> i)
-        U_LJ = 2 * (LJ_const * U_LJ)
+        U_LJ = LJ_const * U_LJ
     end function lennard_jones_sorted
     
     ! Actual simulation progression function (update positions etc)
@@ -583,25 +576,25 @@ contains
         integer :: steps, i
         real(pr) :: U_K, T, U_LJ, tmp_px, tmp_py, tmp_pz
 
-        real(pr), parameter :: half_dt = (1.0_pr/2.0_pr) * dt
+        real(pr), parameter :: update_factor = 0.5_pr * dt * CONVERSION_FORCE
         
         call verlet_lists_naive(positions, neighbor, nb_elems)
         call sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
-        
+       
         steps = 0
+        ! Compute the forces F(t)
+        U_LJ = lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx)    
+
         do while (steps < n_steps)
-            ! Compute the forces F(t)
-            U_LJ = lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx)
-            
             do i = 1, N_particles
                 tmp_px = momentum%x(i) 
                 tmp_py = momentum%y(i)
                 tmp_pz = momentum%z(i) 
-
+                
                 ! Update kinetic momentum for half the time step dt
-                tmp_px = tmp_px - half_dt * forces%x(i)
-                tmp_py = tmp_py - half_dt * forces%y(i)
-                tmp_pz = tmp_pz - half_dt * forces%z(i)
+                tmp_px = tmp_px - update_factor * forces%x(i)
+                tmp_py = tmp_py - update_factor * forces%y(i)
+                tmp_pz = tmp_pz - update_factor * forces%z(i)
                 
                 ! Update of the positions
                 positions%x(i) = positions%x(i) + tmp_px/mass * dt
@@ -609,7 +602,7 @@ contains
                 positions%z(i) = positions%z(i) + tmp_pz/mass * dt
 
                 momentum%x(i) = tmp_px 
-                momentum%y(i) = tmp_px
+                momentum%y(i) = tmp_py
                 momentum%z(i) = tmp_pz
             end do
             
@@ -617,9 +610,9 @@ contains
             U_LJ = lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx)
             do i = 1, N_particles
                 ! Re update of the angular momentum
-                momentum%x(i) = momentum%x(i) - half_dt * forces%x(i)
-                momentum%y(i) = momentum%y(i) - half_dt * forces%y(i)
-                momentum%z(i) = momentum%z(i) - half_dt * forces%z(i)
+                momentum%x(i) = momentum%x(i) - update_factor * forces%x(i)
+                momentum%y(i) = momentum%y(i) - update_factor * forces%y(i)
+                momentum%z(i) = momentum%z(i) - update_factor * forces%z(i)
             end do
             
             if(modulo(steps, m_steps) == 0) then

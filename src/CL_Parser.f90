@@ -21,11 +21,11 @@ contains
         write(stderr, '("-o, --output_file  <filename>  | Sets the output file")')
         write(stderr, *)
         write(stderr, '("Simulation Parameters :")')
-        write(stderr, '("-n, --nb_particles     <int>   | Numbers of particles to use in the simulation         (default : 1k)")')
-        write(stderr, '("-s, --simulation_steps <int>   | Number of simulation steps to run                     (default : 10)")')
-        write(stderr, '("-t, --thermostat_steps <int>   | Number of steps between two themostats application    (default :  5)")')
-        write(stderr, '("-f, --output_frequency <int>   | How many time steps between two outputs in pdb file   (default :  5)")')
-        write(stderr, '("-c, --cut_off_radius   <bool>  | Whether to activate cutt of radius or not             (default : on)")')
+        write(stderr, '("-n, --nb_particles     <int>   | Numbers of particles to use in the simulation         (default :  1k)")')
+        write(stderr, '("-s, --simulation_steps <int>   | Number of simulation steps to run                     (default : 100)")')
+        write(stderr, '("-t, --thermostat_steps <int>   | Number of steps between two themostats application    (default :   5)")')
+        write(stderr, '("-f, --output_frequency <int>   | How many time steps between two outputs in pdb file   (default :   5)")')
+        write(stderr, '("-c, --cut_off_radius   <bool>  | Whether to activate cutt of radius or not             (default :  on)")')
         stop 
     end subroutine print_helper
 
@@ -43,7 +43,7 @@ contains
         ! Simulation default parameters
         nb_particles        = -1
         cut_off_flag        = .true.
-        simulation_steps    = 10
+        simulation_steps    = 100
         thermostat_steps    = 5
         output_frequency    = 5
 

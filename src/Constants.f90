@@ -3,17 +3,19 @@ module Constants
     implicit none
 
     ! Constants for Lennard Jones & forces
-    real(pr), parameter :: r                = 3.0_pr
-    real(pr), parameter :: pow_r_2          = r * r
+    real(pr), parameter :: sigma            = 3.0_pr
+    real(pr), parameter :: sigma_squared    = sigma * sigma
     real(pr), parameter :: epsilon          = 0.2_pr
     real(pr), parameter :: epsilon_forces   = -48.0_pr * epsilon
-    real(pr), parameter :: LJ_const         = 2.0_pr * epsilon
+    real(pr), parameter :: LJ_const         = 4.0_pr * epsilon 
+    ! 4.0 because we are considering the interactions only from i on j and 
+    ! not the opposite
 
     ! Periodic conditions
     real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
-    real(pr), parameter :: Lx = L, Ly = L, Lz = L 
     integer, parameter :: N_sym = 27 ! Number of translation vectors (3D grid)
     integer, parameter :: dims  = 3
+    real(pr), parameter :: Lx = L, Ly = L, Lz = L 
 
     ! Translation vectors 
     ! See how to generate that at compile time without hard writing it because
@@ -53,22 +55,20 @@ module Constants
     real(pr), parameter :: pow_r_cut_2  = r_cut * r_cut
 
     ! Correction term : P5(x)
-    real(pr), parameter :: dr           = 5.0_pr!r_cut * 0.3_pr 
+    real(pr), parameter :: dr           = 5.0_pr !r_cut * 0.3_pr 
     real(pr), parameter :: r_min        = r_cut - dr
     real(pr), parameter :: r_max        = r_cut + dr
     real(pr), parameter :: inv_max_min  = 1.0_pr/(r_max - r_min)
     real(pr), parameter :: pow_r_max_2  = r_max * r_max
     real(pr), parameter :: pow_r_min_2  = r_min * r_min
-
     real(pr), parameter :: pi           = acos(-1.0_pr) ! 2.0_pr*asin(1.0_pr) also works 
 
     ! Angular momentum & molecular dynamics
-    real(pr), parameter :: dt               = 1.0e-15_pr !1 femto seconds
-    ! It seems like 1 is correct ^^
-    real(pr), parameter :: mass             = 18.0_pr       ! 
+    real(pr), parameter :: dt               = 1.0_pr    !1.0e-15_pr !1 femto seconds 
+    real(pr), parameter :: mass             = 18.0_pr        
     real(pr), parameter :: CONSTANT_R       = 0.00199_pr
     real(pr), parameter :: CONVERSION_FORCE = 0.0001_pr * 4.186_pr
-    real(pr), parameter :: T0               = 300.0_pr    ! Initial temp in kelvin 26.85°C
+    real(pr), parameter :: T0               = 300.0_pr ! Initial temp in kelvin 26.85°C
     real(pr), parameter :: gamma            = 0.01_pr  ! Berendsen thermostat value
  
 end module Constants
