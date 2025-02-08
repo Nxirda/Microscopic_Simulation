@@ -7,13 +7,13 @@ module Constants
     real(pr), parameter :: sigma_squared    = sigma * sigma
     real(pr), parameter :: epsilon          = 0.2_pr
     real(pr), parameter :: epsilon_forces   = -48.0_pr * epsilon
-    real(pr), parameter :: LJ_const         = 4.0_pr * epsilon 
+    real(pr), parameter :: LJ_const         = 4.0_pr * epsilon
     ! 4.0 because we are considering the interactions only from i on j and 
     ! not the opposite
 
     ! Periodic conditions
-    real(pr), parameter :: L = 42.0_pr  ! Size of the box for periodic cond
-    integer, parameter :: N_sym = 27 ! Number of translation vectors (3D grid)
+    real(pr), parameter :: L    = 42.0_pr   ! Size of the box for periodic cond
+    integer, parameter :: N_sym = 27        ! Number of translation vectors (3D grid)
     integer, parameter :: dims  = 3
     real(pr), parameter :: Lx = L, Ly = L, Lz = L 
 
@@ -26,36 +26,36 @@ module Constants
             0,  0,  1,          &
             0,  0, -1,          &   
             0,  1,  0,          &
-            0, -1,  0,          &
             0,  1,  1,          &
             0,  1, -1,          &
-            0, -1, -1,          &
+            0, -1,  0,          &
             0, -1,  1,          &
+            0, -1, -1,          &
             1,  0,  0,          &
             1,  0,  1,          &
             1,  0, -1,          &
+            1,  1,  0,          &
             1,  1,  1,          &
             1,  1, -1,          &
-            1, -1, -1,          &
-            1, -1,  1,          &
             1, -1,  0,          &
-            1,  1,  0,          &
+            1, -1,  1,          &
+            1, -1, -1,          &
            -1,  0,  0,          & 
            -1,  0,  1,          &
            -1,  0, -1,          &
+           -1,  1,  0,          &
            -1,  1,  1,          &
            -1,  1, -1,          &
-           -1, -1, -1,          &
-           -1, -1,  1,          &
            -1, -1,  0,          &
-           -1,  1,  0           ], [dims, N_sym]) * L
+           -1, -1,  1,          &
+           -1, -1, -1           ], [dims, N_sym]) * L
 
     ! Cut off radius
     real(pr), parameter :: r_cut        = 10.0_pr
     real(pr), parameter :: pow_r_cut_2  = r_cut * r_cut
 
     ! Correction term : P5(x)
-    real(pr), parameter :: dr           = 5.0_pr !r_cut * 0.3_pr 
+    real(pr), parameter :: dr           = 5.0_pr 
     real(pr), parameter :: r_min        = r_cut - dr
     real(pr), parameter :: r_max        = r_cut + dr
     real(pr), parameter :: inv_max_min  = 1.0_pr/(r_max - r_min)

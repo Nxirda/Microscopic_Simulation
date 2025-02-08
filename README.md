@@ -86,4 +86,15 @@ https://en.wikipedia.org/wiki/Lennard-Jones_potential
 https://en.wikipedia.org/wiki/Periodic_boundary_conditions  
 https://en.wikipedia.org/wiki/Verlet_integration  
 https://www.biostat.jhsph.edu/~iruczins/teaching/260.655/links/pdbformat.pdf  
-https://curc.readthedocs.io/en/latest/programming/OpenMP-Fortran.html  
+https://curc.readthedocs.io/en/latest/programming/OpenMP-Fortran.html 
+
+# Questions : 
+
+Do we need to periodically correct the mass center ? And how ?
+Do we need to recalibrate the temperature in VV ? (That s just berendsen)
+Do we need to add the delta_U ?                   (Ja)
+Do we need to then fix all the verlet lists ?     (Ja)
+
+LJ shall be ~ -2000
+
+In the end at m steps we recalibrate the whole system

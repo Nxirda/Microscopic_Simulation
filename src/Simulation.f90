@@ -17,9 +17,9 @@ module Simulation_Settings
     
 contains
    
-!===============================================================================
+!==============================================================================!
 !                       Utils functions                                        !
-!=============================================================================== 
+!==============================================================================! 
     
     ! Allocate and fill data structure
     subroutine init_particles(filename, size, r, f, p) 
@@ -75,14 +75,32 @@ contains
         momentum%y = momentum%y * RAPPORT
         momentum%z = momentum%z * RAPPORT
     end subroutine kinetic_recalibration
+   
+    !
+    subroutine kinetic_recalibration_2(momentum)
+        type(Soa_Vec3), intent(inout) :: momentum
+        real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
+        
+        real(pr) :: inv_size 
+        inv_size = 1.0_pr/N_particles 
+
+        sum_px = sum(momentum%x) * inv_size
+        sum_py = sum(momentum%y) * inv_size
+        sum_pz = sum(momentum%z) * inv_size
+
+        ! Correction based on Newton law of motion
+        momentum%x = momentum%x - sum_px
+        momentum%y = momentum%y - sum_py
+        momentum%z = momentum%z - sum_pz 
+    end subroutine kinetic_recalibration_2
     
     ! Initialize and calibrates the first kinetic momentums
     subroutine init_kinetic(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
+        real(pr), parameter :: a = 1.0_pr, b = 0.5_pr 
+        
         integer :: i
-        real(pr) :: a, b, c, s
-        real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
-        real(pr) :: inv_size 
+        real(pr) :: c, s
         
         ! Random number generator seed
         integer, allocatable :: seed(:)
@@ -92,11 +110,8 @@ contains
         call random_seed(size = n_seed)
         allocate(seed(n_seed))
         call random_seed(get=seed)
-
-        inv_size = 1.0_pr/momentum%size
         
-        a = 1.0_pr; b = 0.5_pr
-
+        !a = 1.0_pr; b = 0.5_pr
         ! Assign random angular momentum
         do i = 1, momentum%size
             call random_number(c); call random_number(s)
@@ -110,21 +125,12 @@ contains
         end do
 
         call kinetic_recalibration(momentum)
-        
-        sum_px = sum(momentum%x) * inv_size
-        sum_py = sum(momentum%y) * inv_size
-        sum_pz = sum(momentum%z) * inv_size
-
-        ! Correction based on Newton law of motion
-        momentum%x = momentum%x - sum_px
-        momentum%y = momentum%y - sum_py
-        momentum%z = momentum%z - sum_pz 
-        
+        call kinetic_recalibration_2(momentum)
         call kinetic_recalibration(momentum)
 
         deallocate(seed)
-    end subroutine init_kinetic
-    
+    end subroutine init_kinetic 
+
     ! Energy error on one atom : that s constant and it shall be added to each atom
     ! it denotes the interactions with the particles outside the cut off radius
     ! as we know they are constant we can compute them once for all
@@ -141,40 +147,46 @@ contains
     subroutine print_results(forces, momentum, U_LJ, U_K, T)
         type(Soa_Vec3), intent(in) :: forces, momentum
         real(pr), intent(in) :: U_LJ, U_K, T
+
         real(pr) :: sum_fx, sum_fy, sum_fz,     &
                     sum_px, sum_py, sum_pz,     &
-                    total_f, total_p
+                    total_f, total_p, total_U
                                             
-        sum_fx = sum(forces%x); sum_fy = sum(forces%y); sum_fz = sum(forces%z)
+        sum_fx = sum(forces%x);   sum_fy = sum(forces%y);   sum_fz = sum(forces%z)
         sum_px = sum(momentum%x); sum_py = sum(momentum%y); sum_pz = sum(momentum%z)
 
         total_f = sum_fx + sum_fy + sum_fz
         total_p = sum_px + sum_py + sum_pz
-
+        total_U = U_LJ + U_K
+        
         print *, "============================================================="
-        print *, "Density in the system      "  , rho
-        print *, "Potential energy error     "  , delta_U
+        print *, "                  SIMULATION RESULTS                         "
+        print *, "============================================================="
+        print *, "Number of particles           "   , N_particles
+        print *, "Number of freedom degrees     "   , N_df
+        print *, "Density of the system         "   , rho
+        print *, "Potential energy error        "   , delta_U
         print *
-        print *, "Sum of the forces on x axis"  , sum_fx
-        print *, "Sum of the forces on y axis"  , sum_fy
-        print *, "Sum of the forces on z axis"  , sum_fz
-        print *, "Total sum of the forces    "  , total_f
-        print *, "Lennard Jones energy       "  , U_LJ
+        print *, "Sum of the forces on x axis   "   , sum_fx
+        print *, "Sum of the forces on y axis   "   , sum_fy
+        print *, "Sum of the forces on z axis   "   , sum_fz
+        print *, "Total sum of the forces       "   , total_f
+        print *, "Lennard Jones energy          "   , U_LJ
         print * 
-        print *, "Kinetic energy sum on x axis  ", sum_px
-        print *, "Kinetic energy sum on y axis  ", sum_py
-        print *, "Kinetic energy sum on z axis  ", sum_pz
-        print *, "Total sum of the kinetic      ", total_p
-        print *, "Kinetic energy                ", U_K
+        print *, "Kinetic energy sum on x axis  "   , sum_px
+        print *, "Kinetic energy sum on y axis  "   , sum_py
+        print *, "Kinetic energy sum on z axis  "   , sum_pz
+        print *, "Total sum of the kinetic      "   , total_p
+        print *, "Kinetic energy                "   , U_K
         print *
-        print *, "Sum of the energies        ", U_LJ + U_K
-        print *, "System temperature         ", T
+        print *, "Sum of the energies           "   , total_U 
+        print *, "System temperature            "   , T
         print *, "============================================================="
     end subroutine print_results
 
-!===============================================================================
+!==============================================================================!
 !                       Simulation functions                                   !
-!===============================================================================
+!==============================================================================!
     !Computes Energy and Temperature of the system for the kinetic part 
     subroutine kinetic(momentum, U_K, T) 
         type(Soa_Vec3), intent(in) :: momentum
@@ -193,10 +205,10 @@ contains
             px_2 = momentum%x(i) * momentum%x(i)
             py_2 = momentum%y(i) * momentum%y(i)
             pz_2 = momentum%z(i) * momentum%z(i)
-            U_K = U_K + ((px_2 + py_2 + pz_2) * (1.0_pr/mass))
+            U_K = U_K + (px_2 + py_2 + pz_2)
         end do
 
-        U_K = KINETIC_CONSTANT * U_K
+        U_K = KINETIC_CONSTANT * U_K * (1.0_pr / mass)
         T = TEMP_CONSTANT * U_K
     end subroutine kinetic
     
@@ -235,33 +247,37 @@ contains
         type(Soa_Vec3), intent(inout) :: positions
         integer :: i
         real(pr) :: x, y, z
+        
+        real(pr), parameter :: half_Lx = Lx/2.0_pr 
+        real(pr), parameter :: half_Ly = Ly/2.0_pr 
+        real(pr), parameter :: half_Lz = Lz/2.0_pr 
 
         do i = 1, N_particles 
             x = positions%x(i)
             y = positions%y(i)
             z = positions%z(i)
         
-            positions%x(i) = x - aint(x/L) * L
-            positions%y(i) = y - aint(y/L) * L
-            positions%z(i) = z - aint(z/L) * L
+            positions%x(i) = x - aint(x/half_Lx) * Lx
+            positions%y(i) = y - aint(y/half_Ly) * Ly
+            positions%z(i) = z - aint(z/half_Lz) * Lz
         end do
     end subroutine fix_coordinates
     
 
     ! When we enter, r_cut shall be defined as r_cut + delta_r to build
     ! the right lists. R_cut is therefore r_long
-    subroutine verlet_lists_naive(positions, neighbor, nb_elems) 
-    !result(neighbor)
+    subroutine build_verlet_lists(positions, neighbor, nb_elems, limit_idx) 
         type(Soa_Vec3), intent(in) :: positions
+        integer, intent(inout), dimension(N_particles) :: nb_elems
+        integer, intent(inout), dimension(N_particles) :: limit_idx
+        integer, intent(inout), allocatable, dimension(:,:) :: neighbor
+        
         real(pr) :: density 
-        integer, allocatable, dimension(:,:) :: neighbor
-        integer, dimension(:) :: nb_elems 
-
         integer :: n_max_density
         real(pr) :: xj_loc, yj_loc, zj_loc, pos_x, pos_y, pos_z, rij_2, &
                     x_ij, y_ij, z_ij
         
-        integer :: i, j, i_sym, mi, ni
+        integer :: i, j, sym, mi, ni
 
         density = (N_particles) / (Lx  * Ly * Lz)
         ! Globally this is density within a sphere  
@@ -275,7 +291,6 @@ contains
         allocate(neighbor(1:N_particles, 1:2*n_max_density))
 
         nb_elems = 0
-
         do i=1, N_particles 
             ni = nb_elems(i)
             pos_x = positions%x(i)
@@ -283,10 +298,10 @@ contains
             pos_z = positions%z(i)
 
             do j=i+1, N_particles
-                do i_sym=1, N_sym 
-                    xj_loc = positions%x(j) + translations(1, i_sym)
-                    yj_loc = positions%y(j) + translations(2, i_sym)
-                    zj_loc = positions%z(j) + translations(3, i_sym)
+                do sym=1, N_sym
+                    xj_loc = positions%x(j) + translations(1, sym)
+                    yj_loc = positions%y(j) + translations(2, sym)
+                    zj_loc = positions%z(j) + translations(3, sym)
                     
                     x_ij = pos_x - xj_loc
                     y_ij = pos_y - yj_loc
@@ -296,16 +311,17 @@ contains
                             (y_ij * y_ij) + &
                             (z_ij * z_ij)
 
-                    if ((rij_2 < pow_r_max_2) .AND. (rij_2 > 0.0_pr)) then
+                    if ((rij_2 < pow_r_max_2)) then
                         ni = ni+1; mi = 2*ni-1
                         neighbor(i, mi) = j
-                        neighbor(i, mi+1) = i_sym
+                        neighbor(i, mi+1) = sym
                     end if
                 end do
             end do
             nb_elems(i) = ni ! Save actual number of neighbor for particle i
         end do
-    end subroutine verlet_lists_naive
+        call sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
+    end subroutine build_verlet_lists
     
     !
     recursive subroutine quick_sort_verlet_lists(distances, neighbor, first, last) 
@@ -357,17 +373,16 @@ contains
     !
     subroutine sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
         type(Soa_Vec3), intent(in) :: positions
+        integer, intent(in), dimension(:) :: nb_elems
         integer, intent(inout), dimension(:,:) :: neighbor
         integer, intent(inout), dimension(:) :: limit_idx
-        integer, intent(in), dimension(:) :: nb_elems
  
-        integer :: i, j,mi, ni, nj, i_sym, tmp_lim
+        integer :: i, j, mi, ni, nj, i_sym, tmp_lim
         real(pr) :: tmp_x, tmp_y, tmp_z, &
                     dist_x, dist_y, dist_z
 
         real(pr), dimension(size(neighbor, 2)) :: dist_sq
         
-        limit_idx = 1
         do i=1, N_particles
             ni = nb_elems(i)
             mi = 1
@@ -405,11 +420,10 @@ contains
         deallocate(neighbor)
     end subroutine destroy_verlet_lists
     
-    ! This replica of the previous LJ function actually takes the P5 term into
+    ! This replica of the LJ function, it  actually takes the P5 term into
     ! consideration for the point included between r_cut - delta_r and r_cut
     ! + delta_r and takes a sorted array as a param in order to avoid branching
-    function lennard_jones_sorted(positions, forces, neighbor, nb_elems,limit_idx)  &
-    result(U_LJ)
+    subroutine lennard_jones_sorted(positions, forces, neighbor, nb_elems,limit_idx, U_LJ)
         type(Soa_Vec3), intent(in) :: positions
         type(Soa_Vec3), intent(inout) :: forces
         integer, dimension(:,:), intent(in) :: neighbor
@@ -436,24 +450,22 @@ contains
         real(pr), dimension(size(neighbor, 2)) :: fx_loc, fy_loc, fz_loc 
         
         ! Reset the forces
-        forces%x  = 0.0_pr
-        forces%y  = 0.0_pr
-        forces%z  = 0.0_pr
+        forces%x  = 0.0_pr; forces%y  = 0.0_pr; forces%z  = 0.0_pr
         ! Reset LJ term
         U_LJ = 0.0_pr
 
         ! we need thread_private x,y,z,fx,fy,fz
-        do i = 1, N_particles !positions%size
+        do i = 1, N_particles 
             ni = nb_elems(i)
             lim_i = limit_idx(i)
-            mi=1
+            mi = 1.0_pr
             
             ! Load non contiguous part into contiguous arrays for points
             ! withing rc + dr
             do j=1, ni
                 nj      = neighbor(i, mi)
-                i_sym   = neighbor(i, mi+1)
-                mi = mi+2 
+                i_sym   = neighbor(i, mi+1) 
+                mi = mi + 2
                 
                 x_loc(j) = positions%x(nj) + translations(1, i_sym)
                 y_loc(j) = positions%y(nj) + translations(2, i_sym)
@@ -474,11 +486,11 @@ contains
                 r_ij2 = dist_x * dist_x &
                       + dist_y * dist_y &
                       + dist_z * dist_z
-
+                
                 inv_rij2 = 1.0_pr/r_ij2
                 
                 ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = sigma_squared       * inv_rij2
+                potential_2     = sigma_squared * inv_rij2
                 potential_6     = potential_2   * potential_2 * potential_2
                 potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
@@ -490,10 +502,11 @@ contains
                 ! Gradient compute
                 gradient_potential = potential_14 - potential_8 
                 gradient_potential = epsilon_forces * gradient_potential
+                gradient_potential = gradient_potential * inv_rij2
             
-                grad_x = gradient_potential * (dist_x * inv_rij2)
-                grad_y = gradient_potential * (dist_y * inv_rij2)
-                grad_z = gradient_potential * (dist_z * inv_rij2)
+                grad_x = gradient_potential * dist_x
+                grad_y = gradient_potential * dist_y
+                grad_z = gradient_potential * dist_z
                 
                 ! This is storing fx(i) and fx(j)
                 tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x
@@ -514,7 +527,7 @@ contains
                 inv_rij2 = 1.0_pr/r_ij2
                 
                 ! (r*/r_ij) to the power precised (might rename)
-                potential_2     = sigma_squared       * inv_rij2
+                potential_2     = sigma_squared * inv_rij2
                 potential_6     = potential_2   * potential_2 * potential_2
                 potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
@@ -543,7 +556,6 @@ contains
             mi=1
             do j=1, ni
                 nj      = neighbor(i, mi)
-                i_sym   = neighbor(i, mi+1)
                 mi      = mi+2 
                 
                 forces%x(nj) = forces%x(nj) - fx_loc(j)
@@ -558,13 +570,51 @@ contains
         end do
         ! compute final LJ term for the current iteration
         U_LJ = LJ_const * U_LJ
-    end function lennard_jones_sorted
-    
+    end subroutine lennard_jones_sorted
+   
+    ! From the forces updated at t, compute the velocity verlet iteration
+    subroutine velocity_verlet(positions, forces, momentum, neighbor, nb_elems &
+                                , limit_idx, U)
+        type(Soa_Vec3), intent(inout) :: positions, forces, momentum
+
+        integer, intent(in), dimension(N_particles) :: limit_idx
+        integer, intent(in), dimension(N_particles) :: nb_elems
+        integer, intent(in), dimension(:,:) :: neighbor
+        
+        real(pr), intent(out) :: U 
+        
+        integer :: i
+        real(pr), parameter :: update_factor    = 0.5_pr * dt * CONVERSION_FORCE
+        real(pr), parameter :: inv_mass_dt      = (1.0_pr / mass) * dt  
+        
+        do i = 1, N_particles
+            ! Update kinetic momentum for half the time step dt
+            momentum%x(i) = momentum%x(i) - update_factor * forces%x(i)
+            momentum%y(i) = momentum%y(i) - update_factor * forces%y(i)
+            momentum%z(i) = momentum%z(i) - update_factor * forces%z(i)
+            
+            ! Update of the positions
+            positions%x(i) = positions%x(i) + momentum%x(i) * inv_mass_dt !/mass * dt
+            positions%y(i) = positions%y(i) + momentum%y(i) * inv_mass_dt !/mass * dt
+            positions%z(i) = positions%z(i) + momentum%z(i) * inv_mass_dt !/mass * dt
+        end do
+        
+        ! Update the forces (F(t+dt))
+        call lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx, U)
+        
+        do i = 1, N_particles
+            ! Re update of the angular momentum
+            momentum%x(i) = momentum%x(i) - update_factor * forces%x(i)
+            momentum%y(i) = momentum%y(i) - update_factor * forces%y(i)
+            momentum%z(i) = momentum%z(i) - update_factor * forces%z(i)
+        end do
+    end subroutine velocity_verlet
+
     ! Actual simulation progression function (update positions etc)
     ! we can do multiple time steps algorithm with strong interactions beeing
     ! the ones for lennard jones at cur_off_radius - delta_t and the weak ones
     ! beeing in the transition zone of the rc (between rc - delta_r and rc + delta_r)
-    subroutine velocity_verlet_sorted(positions, forces, momentum, n_steps, m_steps, &
+    subroutine simulation_iterations(positions, forces, momentum, n_steps, m_steps, &
                                 output_frequency)
 
         type(Soa_Vec3), intent(inout) :: positions, forces, momentum 
@@ -573,48 +623,24 @@ contains
         integer, dimension(N_particles) :: limit_idx
         integer, dimension(N_particles) :: nb_elems
 
-        integer :: steps, i
-        real(pr) :: U_K, T, U_LJ, tmp_px, tmp_py, tmp_pz
+        integer :: steps
+        real(pr) :: U_K, T, U_LJ 
 
-        real(pr), parameter :: update_factor = 0.5_pr * dt * CONVERSION_FORCE
-        
-        call verlet_lists_naive(positions, neighbor, nb_elems)
-        call sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
+        call build_verlet_lists(positions, neighbor, nb_elems, limit_idx)
        
-        steps = 0
         ! Compute the forces F(t)
-        U_LJ = lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx)    
+        call lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx, U_LJ)   
+        call kinetic(momentum, U_K, T)
 
+        steps = 0
         do while (steps < n_steps)
-            do i = 1, N_particles
-                tmp_px = momentum%x(i) 
-                tmp_py = momentum%y(i)
-                tmp_pz = momentum%z(i) 
-                
-                ! Update kinetic momentum for half the time step dt
-                tmp_px = tmp_px - update_factor * forces%x(i)
-                tmp_py = tmp_py - update_factor * forces%y(i)
-                tmp_pz = tmp_pz - update_factor * forces%z(i)
-                
-                ! Update of the positions
-                positions%x(i) = positions%x(i) + tmp_px/mass * dt
-                positions%y(i) = positions%y(i) + tmp_py/mass * dt
-                positions%z(i) = positions%z(i) + tmp_pz/mass * dt
-
-                momentum%x(i) = tmp_px 
-                momentum%y(i) = tmp_py
-                momentum%z(i) = tmp_pz
-            end do
             
-            ! Update the forces (F(t+dt))
-            U_LJ = lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx)
-            do i = 1, N_particles
-                ! Re update of the angular momentum
-                momentum%x(i) = momentum%x(i) - update_factor * forces%x(i)
-                momentum%y(i) = momentum%y(i) - update_factor * forces%y(i)
-                momentum%z(i) = momentum%z(i) - update_factor * forces%z(i)
-            end do
+            call velocity_verlet(positions, forces, momentum,neighbor, nb_elems, limit_idx, U_LJ)
             
+            ! Ensure points stay in the box
+            call fix_coordinates(positions)
+            
+            ! Recalibration step
             if(modulo(steps, m_steps) == 0) then
                 call Berendsen_Thermostat(momentum)
             end if
@@ -622,18 +648,18 @@ contains
             ! Total angular momentum and temperature
             call kinetic(momentum, U_K, T)
             
-            if(modulo(steps, output_frequency) == 0) then 
-                call output_pdb(positions%size, L, L, L, steps, &
+            !if(modulo(steps, output_frequency) == 0) then 
+                call output_pdb(positions%size, Lx, Ly, Lz, steps, &
                                 positions%x, positions%y, positions%z)
-            end if
+            !end if
 
             steps = steps +1
         end do
 
         call print_results(forces, momentum, U_LJ, U_K, T)
-
         call destroy_verlet_lists(neighbor)
-    end subroutine velocity_verlet_sorted
+    end subroutine simulation_iterations
+
 end module Simulation_Settings
 
 ! Main program
@@ -658,7 +684,7 @@ program Simulation
 
     call system_clock(count=t_1)
 
-    call velocity_verlet_sorted(positions, forces, momentums, simulation_steps, thermostat_steps, output_frequency)
+    call simulation_iterations(positions, forces, momentums, simulation_steps, thermostat_steps, output_frequency)
     
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
