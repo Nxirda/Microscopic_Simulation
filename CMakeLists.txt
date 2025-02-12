@@ -21,3 +21,28 @@ endif ()
 add_subdirectory(src)
 add_executable(Simulation.exe src/Simulation.f90)
 target_link_libraries(Simulation.exe PRIVATE simulation::utils)
+
+# Used to build the documentation, not really necessary
+find_package(Doxygen QUIET)
+if(DOXYGEN_FOUND)
+    message(STATUS "Doxygen found")
+    
+    set(DOXYGEN_INPUT_DIR "${CMAKE_SOURCE_DIR}/src")
+    set(DOXYGEN_OUTPUT_DIR "${CMAKE_BINARY_DIR}/docs")
+
+    # Configure the Doxyfile with real paths
+    configure_file(
+        ${CMAKE_SOURCE_DIR}/doc/Doxyfile.in 
+        ${CMAKE_BINARY_DIR}/Doxyfile 
+        @ONLY
+    )
+
+    add_custom_target(doc
+        COMMAND ${DOXYGEN_EXECUTABLE} ${CMAKE_BINARY_DIR}/Doxyfile 
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/doc
+        COMMENT "Generating doc with Doxygen"
+        VERBATIM
+    )
+else ()
+    message(STATUS "Doxygen not found on the system, doc target not available")
+endif()

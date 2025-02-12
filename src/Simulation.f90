@@ -21,7 +21,20 @@ contains
 !                       Utils functions                                        !
 !==============================================================================! 
     
-    ! Allocate and fill data structure
+    !> @brief Initializes the simulation system.
+    !> 
+    !> This function takes the different structures, the number of particles
+    !> and the .xyz file used to store particles and initializes the system
+    !> by allocating the structures and setting the initial conditions
+    !>
+    !> @param[inout] filename The .xyz file where particles positions are, set to default path if none given
+    !> @param[in] size The number of particles the system shall contain
+    !> @param[inout] r The structure that will hold the positions (an SoA_Vec3)
+    !> @param[inout] f The structure that will hold the forces (an SoA_Vec3)
+    !> @param[inout] p The structure that will hold the kinetic momentums (an SoA_Vec3)
+    !>
+    !> @warning This is not production code, all input cases might not be handled
+    !>
     subroutine init_particles(filename, size, r, f, p) 
          character(len=*), intent(inout) :: filename
          integer, intent(in) :: size
@@ -50,16 +63,30 @@ contains
         call init_kinetic(p)
         call energy_error
     end subroutine init_particles
-
-    ! Utility to destroy data structure 
-    subroutine destroy_particles(positions, forces, momentums)
-        type(Soa_Vec3), intent(inout) :: positions, forces, momentums 
-        call destroy_Vec3(positions)
-        call destroy_Vec3(forces)
-        call destroy_Vec3(momentums)
+    
+    !> @brief Deallocate and destroy the simulation system.
+    !> 
+    !> This functions takes the allocated struct and ensure they are correctly 
+    !> destroyed at the end of the program if it has been called 
+    !>
+    !> @param[inout] r The structure that holds the positions (an SoA_Vec3)
+    !> @param[inout] f The structure that holds the forces (an SoA_Vec3)
+    !> @param[inout] p The structure that holds the kinetic momentums (an SoA_Vec3) 
+    !>
+    subroutine destroy_particles(r, f, p)
+        type(Soa_Vec3), intent(inout) :: r, f, p
+        call destroy_Vec3(r)
+        call destroy_Vec3(f)
+        call destroy_Vec3(p)
     end subroutine destroy_particles
    
-    ! Recalibrate momentums so they corresponds to base temperature
+    !> @brief Recalibrates the system momentums and temperature
+    !> 
+    !> This subroutine takes the momentums struct and recalibrates them 
+    !> in order to make them correspond to the desired target temperature
+    !>
+    !> @param[inout] momentum The structure that holds the kinetic momentums
+    !>
     subroutine kinetic_recalibration(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr) :: RAPPORT
@@ -75,8 +102,15 @@ contains
         momentum%y = momentum%y * RAPPORT
         momentum%z = momentum%z * RAPPORT
     end subroutine kinetic_recalibration
-   
-    !
+    
+    !> @brief Recalibrates the system momentums and temperature
+    !> 
+    !> This subroutine takes the momentums struct and recalibrates them 
+    !> in order to make them correspond to the desired target temperature,
+    !> this correction is based on the Newton law of motion
+    !>
+    !> @param[inout] momentum The structure that holds the kinetic momentums
+    !>
     subroutine kinetic_recalibration_2(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
@@ -93,8 +127,14 @@ contains
         momentum%y = momentum%y - sum_py
         momentum%z = momentum%z - sum_pz 
     end subroutine kinetic_recalibration_2
-    
-    ! Initialize and calibrates the first kinetic momentums
+     
+    !> @brief Initializes the kinetic momentum of the system
+    !> 
+    !> Given a target temperature, this functions initializes the kinetic momentum
+    !> accordingly so they correspond to the initial state
+    !>
+    !> @param[inout] momentum The structure that holds the kinetic momentums
+    !>
     subroutine init_kinetic(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr), parameter :: a = 1.0_pr, b = 0.5_pr 
@@ -131,10 +171,17 @@ contains
         deallocate(seed)
     end subroutine init_kinetic 
 
-    ! Energy error on one atom : that s constant and it shall be added to each atom
-    ! it denotes the interactions with the particles outside the cut off radius
-    ! as we know they are constant we can compute them once for all
-    ! Formula : delta U(Rc) = 16 * pi * rho * epsilon *(1/(9 * RC ^9) - 2/(3 * RC ^3)
+    !> @brief Computes the energy error on one atom 
+    !> 
+    !> This denotes the interactions with the particles outside of the cut off
+    !> radius. The formula to compute it is 
+    !> delta U(Rc) = 16 * pi * rho * epsilon * (1/(9 * RC ^9) - 2/(3 * RC ^3) 
+    !> As this term is constant for each particle it's possible to compute it 
+    !> once and use it as a constant
+    !>
+    !> @note rho global variable is set to the density in the system
+    !> @note delta_U global variable is set to the error computed
+    !>
     subroutine energy_error 
         rho = N_particles / (Lx * Ly * Lz) 
         
@@ -143,7 +190,11 @@ contains
                 -  2.0_pr/ (3 * (r_max ** 3)))   
     end subroutine energy_error
 
-    ! simple helper function
+    !> @brief Simple print function to display informations 
+    !> 
+    !> Computes the sum of the forces and momentum and displays some 
+    !> informations on the system
+    !>
     subroutine print_results(forces, momentum, U_LJ, U_K, T)
         type(Soa_Vec3), intent(in) :: forces, momentum
         real(pr), intent(in) :: U_LJ, U_K, T
@@ -187,7 +238,16 @@ contains
 !==============================================================================!
 !                       Simulation functions                                   !
 !==============================================================================!
-    !Computes Energy and Temperature of the system for the kinetic part 
+    
+    !> @brief Computes the temperature and kinetic energy of the system
+    !> 
+    !> This computes the temperature and kinetic energy based on the 
+    !> kinetic momentums of the system
+    !>
+    !> @param[in] momentum Thme kinetic momentum of the system (a SoA_Vec3)
+    !> @param[out] U_K The kinetic energy of the system at a given instant
+    !> @param[out] T   The temperature of the system at a given instant
+    !> 
     subroutine kinetic(momentum, U_K, T) 
         type(Soa_Vec3), intent(in) :: momentum
         real(pr), intent(out) :: U_K, T ! T is the temperature, U_K is in joules
@@ -212,7 +272,13 @@ contains
         T = TEMP_CONSTANT * U_K
     end subroutine kinetic
     
-    ! Recalibrate temperatures
+    !> @brief Recalibrates the temperature 
+    !> 
+    !> This recalibrates the kinetic momentums based on the Berendsen 
+    !> thermostat equation
+    !>
+    !> @param[in] momentum The kinetic momentum of the system (a SoA_Vec3)
+    !> 
     subroutine Berendsen_Thermostat(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr) :: U_K, T, thermostat
@@ -226,8 +292,15 @@ contains
         momentum%y = momentum%y + thermostat * momentum%y
         momentum%z = momentum%z + thermostat * momentum%z
     end subroutine Berendsen_Thermostat
-    
-    ! Function used so LJ term is still continuous & differentiable
+     
+    !> @brief Sigmoid function of the Lennard Jones term
+    !> 
+    !> This function is used to make the Lennard Jones term still continuous
+    !> and differentiable even after applying the cut off radius
+    !>
+    !> @param[in] x The value on which to apply the sigmoid correction
+    !> @return P the corrected term
+    !> 
     function P5_correction(x) result(P)
         real(pr), intent(in) :: x
         real(pr) :: P
@@ -241,8 +314,15 @@ contains
 
         P = 1.0_pr - 10.0_pr * r_3 + 15.0_pr * r_4 - 6.0_pr * r_5
     end function
-    
-    ! Ensure for periodic conditions that the particles dont leave the box
+
+    !> @brief Corrects the positions in the PBC box
+    !> 
+    !> This function is used to fix the coordinates of the points in the simulation
+    !> so they never leave the main box that will be replicated via the Periodic
+    !> Boundary Conditions (still physically correct)
+    !>
+    !> @param[inout] positions The positions of the particles of the system (a Soa_Vec3)
+    !> 
     subroutine fix_coordinates(positions)
         type(Soa_Vec3), intent(inout) :: positions
         integer :: i
@@ -262,10 +342,20 @@ contains
             positions%z(i) = z - aint(z/half_Lz) * Lz
         end do
     end subroutine fix_coordinates
-    
 
-    ! When we enter, r_cut shall be defined as r_cut + delta_r to build
-    ! the right lists. R_cut is therefore r_long
+    !> @brief Build the verlet lists of the system
+    !> 
+    !> This function is used to construct the verlet lists of the current system,
+    !> ie for each particles, build a list of it's neighbors that lies inside the 
+    !> cut off radius in order to  diminish the overall computation complexity by
+    !> considering fewer points that the naive approach. It also sorts the list in
+    !> order to simplify the work of the BTB.
+    !>
+    !> @param[in] positions The positions of the particles of the system (a Soa_Vec3)
+    !> @param[inout] nb_elems The number of neighbors for each particles
+    !> @param[inout] limit_idx The index of the moment where particles are superior to r_cut - dr
+    !> @param[inout] neighbor A 2D array that contains for each particles it's neighbors inside the cut off radius
+    !>
     subroutine build_verlet_lists(positions, neighbor, nb_elems, limit_idx) 
         type(Soa_Vec3), intent(in) :: positions
         integer, intent(inout), dimension(N_particles) :: nb_elems
@@ -323,11 +413,20 @@ contains
         call sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
     end subroutine build_verlet_lists
     
-    !
+    !> @brief Quick sort helper for the verlet lists
+    !> 
+    !> This function is a quick sort applied on the verlet lists that are 
+    !> beeing built
+    !>
+    !> @param[in] first The index of the first element to consider
+    !> @param[in] last The index of the last element to consider
+    !> @param[inout] distances of the consider point to each of it's neighbors as an array
+    !> @param[inout] neighbor A 1D array that contains the neighbors inside the cut off radius of the current point
+    !>
     recursive subroutine quick_sort_verlet_lists(distances, neighbor, first, last) 
         integer, intent(in) :: first,last
         real(pr), dimension(last), intent(inout) :: distances
-        integer, dimension(last), intent(inout)  :: neighbor
+        integer, dimension(:), intent(inout)  :: neighbor
         real(pr) :: tmp, x
         integer :: i, j, neigh_i, neigh_j, tmp_neigh
         
@@ -370,7 +469,17 @@ contains
         if(last > j+1)  call quick_sort_verlet_lists(distances, neighbor, j+1, last)
     end subroutine quick_sort_verlet_lists
 
-    !
+    !> @brief Sort the verlet lists
+    !> 
+    !> This function is sorting the verlet lists that are beeing built
+    !>
+    !> @param[in] positions The positions of the particles in the system (as an Soa_Vec3)
+    !> @param[in] nb_elems Array containing the number of neighbors for each point
+    !> @param[inout] neighbor A 2D array containing every neighbors inside the cut off
+    !>               radius for each point (particle/atom)
+    !> @param[inout] limit_idx An array containing the index at which the neighbors 
+    !>               are outside r_cut - dr
+    !>
     subroutine sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
         type(Soa_Vec3), intent(in) :: positions
         integer, intent(in), dimension(:) :: nb_elems
@@ -414,7 +523,13 @@ contains
         end do
     end subroutine sort_verlet_lists
     
-    !
+    !> @brief Destroy the verlet lists
+    !> 
+    !> This function is destroying and freeing the memory of the verlet lists 
+    !>
+    !> @param[inout] neighbor A 2D array containing every neighbors inside the cut off
+    !>               radius for each point (particle/atom)
+    !>
     subroutine destroy_verlet_lists(neighbor)
         integer, allocatable, dimension(:,:) :: neighbor
         deallocate(neighbor)
@@ -684,7 +799,7 @@ program Simulation
 
     call system_clock(count=t_1)
 
-    call simulation_iterations(positions, forces, momentums, simulation_steps, thermostat_steps, output_frequency)
+    call simulation_iterations(positions, forces, momentums, simulation_steps, recalibration_steps, output_frequency)
     
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
