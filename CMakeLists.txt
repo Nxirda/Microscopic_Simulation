@@ -18,10 +18,13 @@ else ()
     message(FATAL_ERROR "Invalid Fortran compiler specified: ${FORTRAN_COMPILER}")
 endif ()
 
+find_package(OpenMP REQUIRED)
+
 add_subdirectory(src)
 add_executable(Simulation.exe src/Simulation.f90)
 target_link_libraries(Simulation.exe PRIVATE simulation::utils)
 
+#==============================================================================#
 # Used to build the documentation, not really necessary
 find_package(Doxygen QUIET)
 if(DOXYGEN_FOUND)

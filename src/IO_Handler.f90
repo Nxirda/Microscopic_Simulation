@@ -4,8 +4,9 @@ module IO_Handler
     
     ! Default values
     character(len=*), parameter :: default_input_file   = "../files/particule.xyz"
-    character(len=*), parameter :: default_output_file  = "../files/result.pdb"
-    integer :: output_fd, nb_lines
+    character(len=*), parameter :: default_pdb_file     = "../files/result.pdb"
+    character(len=*), parameter :: default_csv_file     = "../files/result.csv"
+    integer :: pdb_fd, csv_fd, nb_lines
 
 contains
     !
@@ -94,7 +95,7 @@ contains
     end subroutine parse_file
 
     ! Output file handler
-    subroutine init_output_file(filename)        
+    subroutine init_output_pdb_file(filename)        
         character(len=*), intent(inout) :: filename
         integer :: io_stat, fd
         character(len=10) :: file_status
@@ -102,7 +103,7 @@ contains
         file_status = "replace"
 
         if(len_trim(filename) == 0) then
-            filename = default_output_file
+            filename = default_pdb_file
         end if
 
         inquire(file=filename, iostat=io_stat)
@@ -119,8 +120,8 @@ contains
             stop 1
          end if
         
-        output_fd = fd
-    end subroutine init_output_file
+        pdb_fd = fd
+    end subroutine init_output_pdb_file
 
     ! https://www.biostat.jhsph.edu/~iruczins/teaching/260.655/links/pdbformat.pdf
     subroutine output_pdb(size, XDIM, YDIM, ZDIM, ITERATION, x, y, z)
@@ -160,29 +161,83 @@ contains
         integer :: i
         
         ! Header
-        write(output_fd, '(A6,3F9.3,3F7.2,1X,A1X,13X,I1)') CRYST, XDIM, YDIM, ZDIM, &
+        write(pdb_fd, '(A6,3F9.3,3F7.2,1X,A1,13X,I1)') CRYST, XDIM, YDIM, ZDIM, &
                                        h_val, h_val, h_val, P, CONST_1 
         
-        write(output_fd, '(A,I5)')  MODEL, ITERATION
+        write(pdb_fd, '(A,I5)')  MODEL, ITERATION
         
         do i=1, size
-            write(output_fd, '(A6,I5,1X,A4,A1,A3,1X,A1,I4,A1,3X,3F8.3,2F6.2,6X,A4,A2,A2)') &
+            write(pdb_fd, '(A6,I5,1X,A4,A1,A3,1X,A1,I4,A1,3X,3F8.3,2F6.2,6X,A4,A2,A2)') &
                 ATOM, i, Atom_name, Alternate_location, Residue_name, Chain_identifier, CONST_0, Insertion_Code,    &
                 x(i), y(i), z(i), Occupancy, Temperature_factor, Segment_id, Element_symbol, Charge
         end do
 
-        write(output_fd, '(A)') TER
-        write(output_fd, '(A)') ENDMDL
-        flush(output_fd)
+        write(pdb_fd, '(A)') TER
+        write(pdb_fd, '(A)') ENDMDL
+        flush(pdb_fd)
     end subroutine output_pdb
 
-    subroutine close_output
-        close(output_fd)
-    end subroutine close_output
+    subroutine close_pdb_output
+        close(pdb_fd)
+    end subroutine close_pdb_output
+
+    ! Output file handler
+    subroutine init_output_csv_file(filename)        
+        character(len=*), intent(inout) :: filename
+        integer :: io_stat, fd
+        character(len=10) :: file_status
+
+        file_status = "replace"
+
+        if(len_trim(filename) == 0) then
+            filename = default_csv_file
+        end if
+
+        inquire(file=filename, iostat=io_stat)
+        if(io_stat /= 0) then
+            file_status = "new" 
+        end if
+        
+        file_status = trim(file_status)
+
+        open(newunit=fd, file=filename, status=file_status, iostat=io_stat, &
+             action="write")
+         if(io_stat /= 0) then
+            write (stderr, '("Error: Could not open output file ", a, " permission denied")') trim(filename)
+            stop 1
+         end if
+ 
+        csv_fd = fd
+        
+        ! Write CSV header  
+        write(csv_fd, '(A)') "Step,SumForces,SumMomentum,U_LJ,U_K,SumEnergy,T"
+    end subroutine init_output_csv_file
+
+    ! 
+    subroutine output_csv(iter,fx, fy, fz, px, py, pz, U_LJ, U_K, T)
+        integer, intent(in) :: iter 
+        real(pr), dimension(:), intent(in) :: fx, fy, fz, px, py, pz
+        real(pr), intent(in) :: U_LJ, U_K, T
+
+        real(pr) :: sum_f, sum_p, sum_u
+
+        sum_f = sum(fx) + sum(fy) + sum(fz)
+        sum_p = sum(px) + sum(py) + sum(pz)
+        sum_u = U_LJ + U_K
+
+         write(csv_fd, '(I0,",",G0.6,",",G0.6,",",G0.6,",",G0.6,",",G0.6,",",G0.6)') &
+           iter, sum_f, sum_p, U_LJ, U_K, sum_u, T
+
+        flush(csv_fd)
+    end subroutine output_csv
+
+    subroutine close_csv_output
+        close(csv_fd)
+    end subroutine close_csv_output
 
     !
-    subroutine print_infos(nb_particles, input_file, output_file)
-        character(len=*), intent(in) :: input_file, output_file
+    subroutine print_infos(nb_particles, input_file, pdb_file, csv_file)
+        character(len=*), intent(in) :: input_file, pdb_file, csv_file
         integer, intent(in) :: nb_particles
 
         write (stdout, '("Microscopic simulation")')
@@ -190,7 +245,8 @@ contains
         write (stdout, *)
         write (stdout, '("Number of particles : ",i10,"")') nb_particles
         write (stdout, '("Input  file : ",a,"")')           trim(input_file)
-        write (stdout, '("Output file : ",a,"")')           trim(output_file)
+        write (stdout, '("Output pdb file : ",a,"")')       trim(pdb_file)
+        write (stdout, '("Output csv file : ",a,"")')       trim(csv_file)
         write (stdout, *)
         write (stdout, '("=== Algorithms ===")')
         write (stdout, '("Potential Energy      : Lennard Jones")')

@@ -1,0 +1,47 @@
+set terminal pdf
+
+# Check if an input file was provided
+if (ARGC < 1) {
+    print "Usage: gnuplot -c plot_simulation.gnu <input_file>"
+    exit
+}
+
+input_file = ARGV[1]
+
+
+set xlabel "Simulation Step"
+
+set grid
+set datafile separator ","    # Tell Gnuplot it s a CSV
+set key outside               # Put the legend outside the graph
+
+
+# === Forces ===
+set output "Sum_of_Forces.pdf"
+set ylabel "Sum of Forces"
+plot input_file using 1:2 with lines title "Evolution of the sum of the forces"
+
+# === Momentum ===
+set output "Sum_of_Momentums.pdf"
+set ylabel "Sum of Momentums"
+plot input_file using 1:3 with lines title "Evolution of the sum of the momentums"
+
+# === Lennard Jones ===
+set output "LJ_Potential.pdf"
+set ylabel "LJ Potential"
+plot input_file using 1:4 with lines title "Evolution of the Lennard-Jones potential"
+
+# === Kinetic ===
+set output "Kinetic_Potential.pdf"
+set ylabel "Kinetic Potential"
+plot input_file using 1:5 with lines title "Evolution of the kinetic potential"
+
+# === Energy sum ===
+set output "Sum_Potential.pdf"
+set ylabel "Sum of the Potentials"
+plot input_file using 1:6 with lines title "Evolution of the sum of the potential energies"
+
+# === Temperature ===
+set output "Temperature.pdf"
+set ylabel "Temperature (K)"
+plot input_file using 1:7 with lines title "Evolution of the temperature"

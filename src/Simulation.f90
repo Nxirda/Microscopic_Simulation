@@ -3,6 +3,8 @@ module Simulation_Settings
     use Vec3
     use IO_handler
     use Constants
+    use omp_lib
+
     implicit none 
 
     ! Number of particles in the system defined at runtime
@@ -13,8 +15,6 @@ module Simulation_Settings
     real(pr) :: rho 
     real(pr) :: delta_U
 
-    ! params : neighbor, forces, positions, momentums
-    
 contains
    
 !==============================================================================!
@@ -261,12 +261,14 @@ contains
         U_K = 0.0_pr
         T   = 0.0_pr
         
+        !$omp parallel do reduction(+:U_K)
         do i=1, momentum%size
             px_2 = momentum%x(i) * momentum%x(i)
             py_2 = momentum%y(i) * momentum%y(i)
             pz_2 = momentum%z(i) * momentum%z(i)
             U_K = U_K + (px_2 + py_2 + pz_2)
         end do
+        !$omp end parallel do
 
         U_K = KINETIC_CONSTANT * U_K * (1.0_pr / mass)
         T = TEMP_CONSTANT * U_K
@@ -283,11 +285,9 @@ contains
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr) :: U_K, T, thermostat
         
-        thermostat = gamma
         call kinetic(momentum, U_K, T)
         
-        thermostat = thermostat * ((T0 * 1.0_pr/T) -1.0_pr)
-
+        thermostat = gamma * ((T0 * (1.0_pr/T)) -1.0_pr)
         momentum%x = momentum%x + thermostat * momentum%x
         momentum%y = momentum%y + thermostat * momentum%y
         momentum%z = momentum%z + thermostat * momentum%z
@@ -331,7 +331,8 @@ contains
         real(pr), parameter :: half_Lx = Lx/2.0_pr 
         real(pr), parameter :: half_Ly = Ly/2.0_pr 
         real(pr), parameter :: half_Lz = Lz/2.0_pr 
-
+        
+        !!$omp parallel do
         do i = 1, N_particles 
             x = positions%x(i)
             y = positions%y(i)
@@ -341,6 +342,7 @@ contains
             positions%y(i) = y - aint(y/half_Ly) * Ly
             positions%z(i) = z - aint(z/half_Lz) * Lz
         end do
+        !!$omp end parallel do
     end subroutine fix_coordinates
 
     !> @brief Build the verlet lists of the system
@@ -378,7 +380,9 @@ contains
             stop 1
         end if
 
-        allocate(neighbor(1:N_particles, 1:2*n_max_density))
+        if(allocated(neighbor) .eqv. .false.) then
+            allocate(neighbor(1:N_particles, 1:2*n_max_density))
+        end if
 
         nb_elems = 0
         do i=1, N_particles 
@@ -597,7 +601,7 @@ contains
                 dist_x = tmp_x - x_loc(j)
                 dist_y = tmp_y - y_loc(j)
                 dist_z = tmp_z - z_loc(j)
-                
+
                 r_ij2 = dist_x * dist_x &
                       + dist_y * dist_y &
                       + dist_z * dist_z
@@ -656,10 +660,11 @@ contains
                 ! Gradient compute
                 gradient_potential = potential_14 - potential_8 
                 gradient_potential = epsilon_forces * gradient_potential
+                gradient_potential = gradient_potential * inv_rij2
             
-                grad_x = gradient_potential * (dist_x * inv_rij2)
-                grad_y = gradient_potential * (dist_y * inv_rij2)
-                grad_z = gradient_potential * (dist_z * inv_rij2)
+                grad_x = gradient_potential * dist_x
+                grad_y = gradient_potential * dist_y
+                grad_z = gradient_potential * dist_z
                 
                 ! This is storing fx(i) and fx(j)
                 tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x
@@ -752,21 +757,24 @@ contains
             
             call velocity_verlet(positions, forces, momentum,neighbor, nb_elems, limit_idx, U_LJ)
             
-            ! Ensure points stay in the box
-            call fix_coordinates(positions)
-            
             ! Recalibration step
             if(modulo(steps, m_steps) == 0) then
                 call Berendsen_Thermostat(momentum)
+                call fix_coordinates(positions)
+                call build_verlet_lists(positions, neighbor, nb_elems, limit_idx)
             end if
 
             ! Total angular momentum and temperature
             call kinetic(momentum, U_K, T)
             
-            !if(modulo(steps, output_frequency) == 0) then 
+            if(modulo(steps, output_frequency) == 0) then 
                 call output_pdb(positions%size, Lx, Ly, Lz, steps, &
                                 positions%x, positions%y, positions%z)
-            !end if
+
+                call output_csv(steps, forces%x, forces%y, forces%z, &
+                                momentum%x, momentum%y, momentum%z, &
+                                U_LJ, U_K, T)
+            end if
 
             steps = steps +1
         end do
@@ -782,25 +790,28 @@ program Simulation
     use CL_Parser
     use IO_Handler
     use Simulation_Settings
+
+    !use omp_lib
     implicit none
          
     integer :: t_1, t_2, t_elapsed
     
     type(Soa_Vec3) :: positions, forces, momentums
+    
     call parse_cl
     
     call init_particles(input_file, nb_particles, positions, forces, momentums)
-
-    call init_output_file(output_file)
+    
+    call init_output_pdb_file(pdb_file)
+    call init_output_csv_file(csv_file)
     
     if (verbose) then
-        call print_infos(N_particles, input_file, output_file)
+        call print_infos(N_particles, input_file, pdb_file, csv_file)
     end if
 
     call system_clock(count=t_1)
-
-    call simulation_iterations(positions, forces, momentums, simulation_steps, recalibration_steps, output_frequency)
-    
+    call simulation_iterations(positions, forces, momentums, simulation_steps, &
+                               recalibration_steps, output_frequency)
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
     
@@ -808,5 +819,6 @@ program Simulation
     print *
     
     call destroy_particles(positions, forces, momentums)
-    call close_output
+    call close_pdb_output
+    call close_csv_output
 end program Simulation

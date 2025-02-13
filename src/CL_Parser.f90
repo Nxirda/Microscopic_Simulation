@@ -2,7 +2,8 @@ module CL_Parser
     use Utils
     implicit none
     
-    character(len=255) :: output_file 
+    character(len=255) :: pdb_file
+    character(len=255) :: csv_file
     character(len=255) :: input_file  
     character(len=255) :: program_name
     
@@ -18,13 +19,14 @@ contains
         write(stderr, '("-h, --help                     | Show this message and exit")')
         write(stderr, '("-v, --verbose                  | Enable verbose output                                 (default : off)")')
         write(stderr, '("-i, --input_file   <filename>  | Sets the input file")')
-        write(stderr, '("-o, --output_file  <filename>  | Sets the output file")')
+        write(stderr, '("-pf, --pdb_file  <filename>    | Sets the output pdb file")')
+        write(stderr, '("-cf, --csv_file  <filename>    | Sets the output csv file")')
         write(stderr, *)
         write(stderr, '("Simulation Parameters :")')
         write(stderr, '("-n, --nb_particles        <int>| Numbers of particles to use in the simulation         (default :  1k)")')
-        write(stderr, '("-s, --simulation_steps    <int>| Number of simulation steps to run                     (default : 100)")')
+        write(stderr, '("-s, --simulation_steps    <int>| Number of simulation steps to run                     (default : 300)")')
         write(stderr, '("-r, --recalibration_steps <int>| Number of steps between two recalibration application (default :   5)")')
-        write(stderr, '("-f, --output_frequency    <int>| How many time steps between two outputs in pdb file   (default :   5)")')
+        write(stderr, '("-f, --output_frequency    <int>| How many time steps between two outputs in pdb file   (default :   1)")')
         write(stderr, *)
         stop 
     end subroutine print_helper
@@ -38,13 +40,14 @@ contains
         ! Settings default parameters
         verbose         = .false.
         input_file      = ""
-        output_file     = ""
-       
+        pdb_file        = ""
+        csv_file        = ""
+
         ! Simulation default parameters
         nb_particles        = -1
-        simulation_steps    = 100
-        recalibration_steps = 5
-        output_frequency    = 5
+        simulation_steps    = 300
+        recalibration_steps = 20
+        output_frequency    = 10
 
         i = 1 
         
@@ -75,9 +78,14 @@ contains
                 input_file = trim(arg)
                 i = i+1
             !===================================================================
-            else if ((cmd == "-o") .OR. (cmd == "--output_file")) then
+            else if ((cmd == "-pf") .OR. (cmd == "--pdb_file")) then
                 call get_command_argument(i, arg)
-                output_file = trim(arg)
+                pdb_file = trim(arg)
+                i = i+1
+            !===================================================================
+            else if ((cmd == "-cf") .OR. (cmd == "--csv_file")) then
+                call get_command_argument(i, arg)
+                csv_file = trim(arg)
                 i = i+1
             !===================================================================
             else if ((cmd == "-n") .OR. (cmd == "--nb_particles")) then

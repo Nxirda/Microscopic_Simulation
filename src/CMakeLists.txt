@@ -11,6 +11,10 @@ target_include_directories(simulation
     PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>)
 
+target_link_libraries(simulation
+    PUBLIC OpenMP::OpenMP_Fortran
+)
+
 #target_link_libraries (for OpenMP/MPI after)
 
 add_library(simulation::utils ALIAS simulation)
