@@ -261,7 +261,7 @@ contains
         U_K = 0.0_pr
         T   = 0.0_pr
         
-        !$omp parallel do reduction(+:U_K)
+        !$omp parallel do reduction(+:U_K) private(px_2, py_2, pz_2)
         do i=1, momentum%size
             px_2 = momentum%x(i) * momentum%x(i)
             py_2 = momentum%y(i) * momentum%y(i)
@@ -332,7 +332,7 @@ contains
         real(pr), parameter :: half_Ly = Ly/2.0_pr 
         real(pr), parameter :: half_Lz = Lz/2.0_pr 
         
-        !!$omp parallel do
+        !$omp parallel do private(x,y,z) 
         do i = 1, N_particles 
             x = positions%x(i)
             y = positions%y(i)
@@ -342,7 +342,7 @@ contains
             positions%y(i) = y - aint(y/half_Ly) * Ly
             positions%z(i) = z - aint(z/half_Lz) * Lz
         end do
-        !!$omp end parallel do
+        !$omp end parallel do
     end subroutine fix_coordinates
 
     !> @brief Build the verlet lists of the system
@@ -365,11 +365,14 @@ contains
         integer, intent(inout), allocatable, dimension(:,:) :: neighbor
         
         real(pr) :: density 
-        integer :: n_max_density
-        real(pr) :: xj_loc, yj_loc, zj_loc, pos_x, pos_y, pos_z, rij_2, &
-                    x_ij, y_ij, z_ij
+        integer :: n_max_density, tmp_lim
+        !real(pr) :: xj_loc, yj_loc, zj_loc, 
+         real(pr) :: pos_x, pos_y, pos_z, rij_2, &
+                    x_ij, y_ij, z_ij 
         
         integer :: i, j, sym, mi, ni
+
+        real(pr), dimension(N_particles) :: dist_sq
 
         density = (N_particles) / (Lx  * Ly * Lz)
         ! Globally this is density within a sphere  
@@ -383,38 +386,49 @@ contains
         if(allocated(neighbor) .eqv. .false.) then
             allocate(neighbor(1:N_particles, 1:2*n_max_density))
         end if
-
+        
         nb_elems = 0
+
+        !$omp parallel do private(dist_sq, pos_x, pos_y, pos_z, tmp_lim) &
+        !$omp private(x_ij, y_ij, z_ij, ni, mi, rij_2, sym, j)
         do i=1, N_particles 
             ni = nb_elems(i)
             pos_x = positions%x(i)
             pos_y = positions%y(i)
             pos_z = positions%z(i)
+            tmp_lim = 0
 
             do j=i+1, N_particles
                 do sym=1, N_sym
-                    xj_loc = positions%x(j) + translations(1, sym)
-                    yj_loc = positions%y(j) + translations(2, sym)
-                    zj_loc = positions%z(j) + translations(3, sym)
                     
-                    x_ij = pos_x - xj_loc
-                    y_ij = pos_y - yj_loc
-                    z_ij = pos_z - zj_loc
+                    x_ij = pos_x - (positions%x(j) + translations(1, sym))
+                    y_ij = pos_y - (positions%y(j) + translations(2, sym))
+                    z_ij = pos_z - (positions%z(j) + translations(3, sym))
 
                     rij_2 = (x_ij * x_ij) + &
                             (y_ij * y_ij) + &
                             (z_ij * z_ij)
 
-                    if ((rij_2 < pow_r_max_2)) then
+                    if ((rij_2 < pow_r_max_2) .AND. (rij_2 >= 0.0_pr)) then
                         ni = ni+1; mi = 2*ni-1
                         neighbor(i, mi) = j
                         neighbor(i, mi+1) = sym
+                       
+                        dist_sq(ni) = rij_2
+                        
+                        if(rij_2 < pow_r_min_2) then
+                            tmp_lim = tmp_lim + 1
+                        end if
                     end if
                 end do
             end do
+            limit_idx(i) = tmp_lim
             nb_elems(i) = ni ! Save actual number of neighbor for particle i
+            call quick_sort_verlet_lists(dist_sq, neighbor(i, 1:2*ni), 1, ni)
         end do
-        call sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
+        !$omp end parallel do 
+
+        !call sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
     end subroutine build_verlet_lists
     
     !> @brief Quick sort helper for the verlet lists
@@ -472,60 +486,6 @@ contains
         if(first < i-1) call quick_sort_verlet_lists(distances, neighbor, first, i-1)
         if(last > j+1)  call quick_sort_verlet_lists(distances, neighbor, j+1, last)
     end subroutine quick_sort_verlet_lists
-
-    !> @brief Sort the verlet lists
-    !> 
-    !> This function is sorting the verlet lists that are beeing built
-    !>
-    !> @param[in] positions The positions of the particles in the system (as an Soa_Vec3)
-    !> @param[in] nb_elems Array containing the number of neighbors for each point
-    !> @param[inout] neighbor A 2D array containing every neighbors inside the cut off
-    !>               radius for each point (particle/atom)
-    !> @param[inout] limit_idx An array containing the index at which the neighbors 
-    !>               are outside r_cut - dr
-    !>
-    subroutine sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
-        type(Soa_Vec3), intent(in) :: positions
-        integer, intent(in), dimension(:) :: nb_elems
-        integer, intent(inout), dimension(:,:) :: neighbor
-        integer, intent(inout), dimension(:) :: limit_idx
- 
-        integer :: i, j, mi, ni, nj, i_sym, tmp_lim
-        real(pr) :: tmp_x, tmp_y, tmp_z, &
-                    dist_x, dist_y, dist_z
-
-        real(pr), dimension(size(neighbor, 2)) :: dist_sq
-        
-        do i=1, N_particles
-            ni = nb_elems(i)
-            mi = 1
-            
-            tmp_x = positions%x(i)
-            tmp_y = positions%y(i)
-            tmp_z = positions%z(i)
-            tmp_lim = 0
-            
-            do j=1, ni
-                nj      = neighbor(i, mi)
-                i_sym   = neighbor(i, mi+1)
-                mi = mi+2       
-
-                dist_x = tmp_x - positions%x(nj) + translations(1, i_sym)
-                dist_y = tmp_y - positions%y(nj) + translations(2, i_sym)
-                dist_z = tmp_z - positions%z(nj) + translations(3, i_sym)
- 
-                dist_sq(j) = dist_x * dist_x &
-                           + dist_y * dist_y &
-                           + dist_z * dist_z
-
-                if(dist_sq(j) < pow_r_min_2) then
-                    tmp_lim = tmp_lim + 1
-                end if
-            end do
-            limit_idx(i) = tmp_lim 
-            call quick_sort_verlet_lists(dist_sq, neighbor(i, 1:2*ni), 1, ni)
-        end do
-    end subroutine sort_verlet_lists
     
     !> @brief Destroy the verlet lists
     !> 
@@ -574,6 +534,12 @@ contains
         U_LJ = 0.0_pr
 
         ! we need thread_private x,y,z,fx,fy,fz
+        ! $omp parallel do private(x_loc, y_loc, z_loc, fx_loc, fy_loc, fz_loc)      &
+        ! $omp private(ni, lim_i, mi, j, nj, i_sym)                                  &
+        ! $omp private(dist_x, dist_y, dist_z, r_ij2, inv_rij2, gradient_potential)  &
+        ! $omp private(grad_x, grad_y, grad_z, tmp_fx, tmp_fy, tmp_fz, P5)           &
+        ! $omp private(potential_2, potential_6, potential_8, potential_12, potential_14) &
+        ! $omp reduction(+:U_LJ)
         do i = 1, N_particles 
             ni = nb_elems(i)
             lim_i = limit_idx(i)
@@ -674,12 +640,18 @@ contains
             
             ! In order to make the above loop vectorize correctly
             mi=1
+
             do j=1, ni
                 nj      = neighbor(i, mi)
                 mi      = mi+2 
                 
+                ! $omp atomic 
                 forces%x(nj) = forces%x(nj) - fx_loc(j)
+                
+                ! $omp atomic 
                 forces%y(nj) = forces%y(nj) - fy_loc(j)
+                
+                ! $omp atomic 
                 forces%z(nj) = forces%z(nj) - fz_loc(j)
             end do
 
@@ -688,6 +660,8 @@ contains
             forces%y(i) = tmp_fy
             forces%z(i) = tmp_fz
         end do
+        ! $omp end parallel do
+
         ! compute final LJ term for the current iteration
         U_LJ = LJ_const * U_LJ
     end subroutine lennard_jones_sorted
