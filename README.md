@@ -70,9 +70,9 @@ Sigmoid Correction :
 
 ```math
 P_5(r) = 1 - 10 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{3} + 15 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{4} + 6 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{5} 
-\\
+\
 avec
-\\
+\
 x_{min} \leq x \leq x_{max} et (x_{min} = R_c - \delta_r, x_{max} = R_c + \delta_r)
 ```
 
@@ -82,7 +82,7 @@ Periodic Conditions and main formula :
 
 ```math
 \tilde{U}^{LJ}(R_{cut}) =   \frac{4 \epsilon^*}{2}
-                            \sum_{\vec{\eta}}^{N_sym}
+                            \sum_{\vec{\eta}}^{N_{sym}}
                             \sum_{i=1}^{N}
                             \sum_{j, r_{ij} \leq R_{cut}}
                             \left[ 
@@ -90,6 +90,8 @@ Periodic Conditions and main formula :
                             - 2 \times \left( \frac{\sigma}{r} \right)^{6}
                             \right]
 ```
+
+---
 
 Angular momentum  
 Velocity Verlet  
