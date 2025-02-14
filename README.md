@@ -70,9 +70,9 @@ Sigmoid Correction :
 
 ```math
 P_5(r) = 1 - 10 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{3} + 15 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{4} + 6 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{5} 
-\
+```
 avec
-\
+```math
 x_{min} \leq x \leq x_{max} et (x_{min} = R_c - \delta_r, x_{max} = R_c + \delta_r)
 ```
 
@@ -96,6 +96,19 @@ Periodic Conditions and main formula :
 Angular momentum  
 Velocity Verlet  
 -> with Verlet lists (sorted for efficiency)
+
+```math
+\left{
+    \begin{aligned}
+m_i \frac{\derivative \vec{r_i}}{\derivative t}(t + \frac{1}{2} \derivative t) = m_i \frac{\derivative \vec{r_i}}{\derivative t}(t) - \frac{1}{2} \vec{\nabla}_i U(t) \dot \derivative t \\
+
+\vec{r}_i (t + \derivative(t)) = \vec{r}_i (t) + \frac{\derivative \vec{r}_i}{\derivative t} (t + \frac{1}{2} \derivative(t)) \dot \derivative t \\
+
+m_i \frac{\derivative \vec{r_i}}{\derivative t} (t + \derivative t) = m_i \frac{\derivative \vec{r_i}}{\derivative t}(t + \frac{1}{2} \derivative t) - \frac{1}{2} \vec{\nabla}_i U(t + \derivative t) \dot \derivative t
+    \end{aligned}
+\right .
+```
+
 Berendsen thermostat 
 
 ---  
