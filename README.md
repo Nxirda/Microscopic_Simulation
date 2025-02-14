@@ -106,7 +106,6 @@ m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) = m_i \fra
 
 m_i \frac{\partial \vec{r_i}}{\partial t} (t + \partial t) = m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) - \frac{1}{2} \vec{\nabla}_i U(t + \partial t) \cdot \partial t \\
     \end{aligned}
-\right .
 ```
 
 Berendsen thermostat 
