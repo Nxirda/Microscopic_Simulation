@@ -50,22 +50,40 @@ as it's physically wrong to have two particles at the same place
 The current implementation isnt definitive and is based on the 
 formula we were given.
 
+---
+
 Lennard Jones Energy :
 
 ```math
 U^{LJ} = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} - 2 \times \left( \frac{\sigma}{r} \right)^{6} \right]
 ```
 
+---
+
 Forces computations :
 ```math
 \frac{\partial u_{ij}}{\partial x_i} = -48 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{14} - \left( \frac{\sigma}{r} \right)^{8} \right] \times \frac{x_i - x_j}{r^2_{ij}} 
 ```
 
+---
+
+Sigmoid Correction : 
+
+```math
+P_5(r) = 1 - 10 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{3} + 15 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{4} + 6 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{5} 
+
+avec
+
+x_{min} \leq x \leq x_{max} et (x_{min} = R_c - \delta_r, x_{max} = R_c + \delta_r)
+```
+
+---
+
 Periodic conditions  
 Angular momentum  
 Velocity Verlet  
 -> with Verlet lists (sorted for efficiency)
-Berendsen thermostat  
+Berendsen thermostat 
 
 ---  
 
