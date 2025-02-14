@@ -100,11 +100,11 @@ Velocity Verlet
 ```math
 \left\{
     \begin{aligned}
-m_i \frac{\derivative \vec{r_i}}{\derivative t}(t + \frac{1}{2} \derivative t) = m_i \frac{\derivative \vec{r_i}}{\derivative t}(t) - \frac{1}{2} \vec{\nabla}_i U(t) \dot \derivative t \\
+m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) = m_i \frac{\partial \vec{r_i}}{\partial t}(t) - \frac{1}{2} \vec{\nabla}_i U(t) \dot \partial t \\
 
-\vec{r}_i (t + \derivative(t)) = \vec{r}_i (t) + \frac{\derivative \vec{r}_i}{\derivative t} (t + \frac{1}{2} \derivative(t)) \dot \derivative t \\
+\vec{r}_i (t + \partial(t)) = \vec{r}_i (t) + \frac{\partial \vec{r}_i}{\partial t} (t + \frac{1}{2} \partial(t)) \dot \partial t \\
 
-m_i \frac{\derivative \vec{r_i}}{\derivative t} (t + \derivative t) = m_i \frac{\derivative \vec{r_i}}{\derivative t}(t + \frac{1}{2} \derivative t) - \frac{1}{2} \vec{\nabla}_i U(t + \derivative t) \dot \derivative t
+m_i \frac{\partial \vec{r_i}}{\partial t} (t + \partial t) = m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) - \frac{1}{2} \vec{\nabla}_i U(t + \partial t) \dot \partial t
     \end{aligned}
 \right .
 ```
