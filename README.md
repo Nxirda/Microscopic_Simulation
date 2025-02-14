@@ -71,7 +71,10 @@ Sigmoid Correction :
 ```math
 \left\{
 \begin{array}{l}
-    P_5(r) = 1 - 10 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{3} + 15 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{4} + 6 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{5} 
+    P_5(r) = 1 - 10 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{3} 
+    + 15 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{4} 
+    + 6 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{5} \\
+
     x_{min} \leq x \leq x_{max} et (x_{min} = R_c - \delta_r, x_{max} = R_c + \delta_r)
 \end{array}
 \right .
@@ -101,11 +104,19 @@ Velocity Verlet
 ```math
 \left\{
 \begin{array}{l}
-    m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) = m_i \frac{\partial \vec{r_i}}{\partial t}(t) - \frac{1}{2} \vec{\nabla}_i U(t) \cdot \partial t \\
+    m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) = 
+        m_i \frac{\partial \vec{r_i}}{\partial t}(t) 
+        - \frac{1}{2} \vec{\nabla}_i U(t) 
+        \cdot \partial t \\
 
-    \vec{r}_i (t + \partial(t)) = \vec{r}_i (t) + \frac{\partial \vec{r}_i}{\partial t} (t + \frac{1}{2} \partial(t)) \cdot \partial t \\
+    \vec{r}_i (t + \partial(t)) = 
+        \vec{r}_i (t) + \frac{\partial \vec{r}_i}{\partial t} (t + \frac{1}{2} \partial(t)) \cdot \partial t \\
 
-    m_i \frac{\partial \vec{r_i}}{\partial t} (t + \partial t) = m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) - \frac{1}{2} \vec{\nabla}_i U(t + \partial t) \cdot \partial t \\
+    m_i \frac{\partial \vec{r_i}}{\partial t} (t + \partial t) = 
+        m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) 
+        - \frac{1}{2} \vec{\nabla}_i U(t + \partial t) 
+        \cdot \partial t \\
+
 \end{array}
 \right .
 ```
@@ -121,7 +132,7 @@ Berendsen thermostat :
 
 # Output 
 
-PDB formatted file with the smiulation state at different time steps,
+PDB formatted file with the simulation state at different time steps,
 by default results are dumped every iterations
 
 CSV for the Temperatures, Kinetic Energy, Potential Energy, Sum of the energies

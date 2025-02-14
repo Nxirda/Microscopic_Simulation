@@ -13,8 +13,7 @@ set xlabel "Simulation Step"
 
 set grid
 set datafile separator ","    # Tell Gnuplot it s a CSV
-set key outside               # Put the legend outside the graph
-
+set origin 0,0
 
 # === Forces ===
 set output "Sum_of_Forces.pdf"
