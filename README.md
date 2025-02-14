@@ -47,12 +47,11 @@ as it's physically wrong to have two particles at the same place
 
 # Computation
 
-The current implementation isnt definitive and is based on the 
-formula we were given.
+These are the main formulas used in the simulation 
 
 ---
 
-Lennard Jones Energy :
+Lennard Jones Potential :
 
 ```math
 U^{LJ} = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} - 2 \times \left( \frac{\sigma}{r} \right)^{6} \right]
@@ -60,7 +59,7 @@ U^{LJ} = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} - 2 \times \left
 
 ---
 
-Forces computations :
+Forces computations (gradient of Lennard Jones) :
 ```math
 \frac{\partial u_{ij}}{\partial x_i} = -48 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{14} - \left( \frac{\sigma}{r} \right)^{8} \right] \times \frac{x_i - x_j}{r^2_{ij}} 
 ```
@@ -71,15 +70,27 @@ Sigmoid Correction :
 
 ```math
 P_5(r) = 1 - 10 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{3} + 15 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{4} + 6 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{5} 
-
+\\
 avec
-
+\\
 x_{min} \leq x \leq x_{max} et (x_{min} = R_c - \delta_r, x_{max} = R_c + \delta_r)
 ```
 
 ---
 
-Periodic conditions  
+Periodic Conditions and main formula :
+
+```math
+\tilde{U}^{LJ}(R_{cut}) =   \frac{4 \epsilon^*}{2}
+                            \sum_{\vec{\eta}}^{N_sym}
+                            \sum_{i=1}^{N}
+                            \sum_{j, r_{ij} \leq R_{cut}}
+                            \left[ 
+                            \left( \frac{\sigma}{r} \right)^{12} 
+                            - 2 \times \left( \frac{\sigma}{r} \right)^{6}
+                            \right]
+```
+
 Angular momentum  
 Velocity Verlet  
 -> with Verlet lists (sorted for efficiency)
