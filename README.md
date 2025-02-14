@@ -98,7 +98,7 @@ Velocity Verlet
 -> with Verlet lists (sorted for efficiency)
 
 ```math
-\left{
+\left\{
     \begin{aligned}
 m_i \frac{\derivative \vec{r_i}}{\derivative t}(t + \frac{1}{2} \derivative t) = m_i \frac{\derivative \vec{r_i}}{\derivative t}(t) - \frac{1}{2} \vec{\nabla}_i U(t) \dot \derivative t \\
 
