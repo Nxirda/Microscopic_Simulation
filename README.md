@@ -100,11 +100,11 @@ Velocity Verlet
 ```math
 \left\{
     \begin{aligned}
-m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) = m_i \frac{\partial \vec{r_i}}{\partial t}(t) - \frac{1}{2} \vec{\nabla}_i U(t) \dot \partial t \\
+m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) = m_i \frac{\partial \vec{r_i}}{\partial t}(t) - \frac{1}{2} \vec{\nabla}_i U(t) \cdot \partial t \\
 
-\vec{r}_i (t + \partial(t)) = \vec{r}_i (t) + \frac{\partial \vec{r}_i}{\partial t} (t + \frac{1}{2} \partial(t)) \dot \partial t \\
+\vec{r}_i (t + \partial(t)) = \vec{r}_i (t) + \frac{\partial \vec{r}_i}{\partial t} (t + \frac{1}{2} \partial(t)) \cdot \partial t \\
 
-m_i \frac{\partial \vec{r_i}}{\partial t} (t + \partial t) = m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) - \frac{1}{2} \vec{\nabla}_i U(t + \partial t) \dot \partial t
+m_i \frac{\partial \vec{r_i}}{\partial t} (t + \partial t) = m_i \frac{\partial \vec{r_i}}{\partial t}(t + \frac{1}{2} \partial t) - \frac{1}{2} \vec{\nabla}_i U(t + \partial t) \cdot \partial t \\
     \end{aligned}
 \right .
 ```
