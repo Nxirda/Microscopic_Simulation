@@ -53,12 +53,12 @@ formula we were given.
 Lennard Jones Energy :
 
 ```math
-U_LJ(r) = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} - 2* \left( \frac{\sigma}{r} \right)^{6} \right]
+U^{LJ} = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} - 2 \times \left( \frac{\sigma}{r} \right)^{6} \right]
 ```
 
 Forces computations :
 ```math
-\frac{\partial u_{ij}}{\partial x_i} = -48 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{14} - 2*\left( \frac{\sigma}{r} \right)^{8} \right] * \frac{x_i - x_j}{r^2_{ij}} 
+\frac{\partial u_{ij}}{\partial x_i} = -48 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{14} - \left( \frac{\sigma}{r} \right)^{8} \right] \times \frac{x_i - x_j}{r^2_{ij}} 
 ```
 
 Periodic conditions  
