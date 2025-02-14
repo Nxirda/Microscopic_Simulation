@@ -50,8 +50,14 @@ as it's physically wrong to have two particles at the same place
 The current implementation isnt definitive and is based on the 
 formula we were given.
 
-Lennard Jones Energy  
-Forces computations  
+Lennard Jones Energy :
+
+```math
+ V(r) = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} - \left( \frac{\sigma}{r} \right)^{6} \right]
+```
+
+Forces computations :
+
 Periodic conditions  
 Angular momentum  
 Velocity Verlet  
