@@ -2,7 +2,7 @@ set terminal pdf
 
 # Check if an input file was provided
 if (ARGC < 1) {
-    print "Usage: gnuplot -c plot_simulation.gnu <input_file>"
+    print "Usage: gnuplot -c plot.gpi <input_file>"
     exit
 }
 

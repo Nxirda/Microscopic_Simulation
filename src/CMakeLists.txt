@@ -15,6 +15,4 @@ target_link_libraries(simulation
     PUBLIC OpenMP::OpenMP_Fortran
 )
 
-#target_link_libraries (for OpenMP/MPI after)
-
 add_library(simulation::utils ALIAS simulation)

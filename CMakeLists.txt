@@ -24,6 +24,7 @@ add_subdirectory(src)
 add_executable(Simulation.exe src/Simulation.f90)
 target_link_libraries(Simulation.exe PRIVATE simulation::utils)
 
+add_subdirectory(scripts)
 #==============================================================================#
 # Used to build the documentation, not really necessary
 find_package(Doxygen QUIET)

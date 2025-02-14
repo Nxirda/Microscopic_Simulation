@@ -1,4 +1,5 @@
-This code goal is to develop a simple microscopic simulation based on the Lennard-Jones potential
+# This code goal is to develop a simple microscopic simulation based on the Lennard-Jones potential
+---
 
 # Build 
 
@@ -16,19 +17,24 @@ $ cd Build
 $ ninja
 ```
 
-And in case one need the documentation :
+Other usefull targets are :
 ```shell
 $ ninja doc
+$ ninja plot
+$ ninja vmd
 ```
 
 ---
 
 # Input 
 A file containing cartesian coordinates of a particle system.
-The format is the following : 
+The format is the following :
+
+```md
 > 0    1   
 > type x y z  
 > type x y z  
+```
 
 First line is the number of input types
 Type is ignored here
@@ -48,7 +54,7 @@ Forces computations
 Periodic conditions  
 Angular momentum  
 Velocity Verlet  
--> with Verlet lists
+-> with Verlet lists (sorted for efficiency)
 Berendsen thermostat  
 
 ---  

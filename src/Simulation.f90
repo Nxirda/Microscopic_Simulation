@@ -91,16 +91,21 @@ contains
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr) :: RAPPORT
         real(pr) :: U_K, T !U_K : Kinetic energy, T : temperature 
-
+        integer :: i
         call kinetic(momentum, U_K, T)
         
         ! Rapport is computed so the angular momentum corresponds to T0
         RAPPORT = N_df * CONSTANT_R * T0/U_K
         RAPPORT = sqrt(RAPPORT)
 
-        momentum%x = momentum%x * RAPPORT
-        momentum%y = momentum%y * RAPPORT
-        momentum%z = momentum%z * RAPPORT
+        !$omp parallel do
+        do i=1, N_particles
+            momentum%x(i) = momentum%x(i) * RAPPORT
+            momentum%y(i) = momentum%y(i) * RAPPORT
+            momentum%z(i) = momentum%z(i) * RAPPORT
+        end do
+        !$omp end parallel do
+
     end subroutine kinetic_recalibration
     
     !> @brief Recalibrates the system momentums and temperature
@@ -114,18 +119,37 @@ contains
     subroutine kinetic_recalibration_2(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr) :: sum_px, sum_py, sum_pz  !Angular momentum of the mass center
-        
+        integer :: i
         real(pr) :: inv_size 
         inv_size = 1.0_pr/N_particles 
+        
+        sum_px = 0.0_pr; sum_py = 0.0_pr; sum_pz = 0.0_pr
+        !$omp parallel 
 
-        sum_px = sum(momentum%x) * inv_size
-        sum_py = sum(momentum%y) * inv_size
-        sum_pz = sum(momentum%z) * inv_size
+        !$omp do reduction(+:sum_px, sum_py, sum_pz) 
+        do i=1, N_particles
+            sum_px = sum_px + momentum%x(i) 
+            sum_py = sum_py + momentum%y(i) 
+            sum_pz = sum_pz + momentum%z(i) 
+        end do
+        !$omp end do
+        
+        !$omp single
+            sum_px = sum_px * inv_size
+            sum_py = sum_py * inv_size
+            sum_pz = sum_pz * inv_size
+        !$omp end single
+        
+        !$omp do
+        do i=1, N_particles
+            momentum%x(i) = momentum%x(i) - sum_px 
+            momentum%y(i) = momentum%y(i) - sum_py
+            momentum%z(i) = momentum%z(i) - sum_pz
+        end do
+        !$omp end do
 
-        ! Correction based on Newton law of motion
-        momentum%x = momentum%x - sum_px
-        momentum%y = momentum%y - sum_py
-        momentum%z = momentum%z - sum_pz 
+        !$omp end parallel
+
     end subroutine kinetic_recalibration_2
      
     !> @brief Initializes the kinetic momentum of the system
@@ -145,14 +169,15 @@ contains
         ! Random number generator seed
         integer, allocatable :: seed(:)
         integer :: n_seed
-
+  
+        !$omp parallel private(seed, n_seed, c, s)
         ! Initialize random seed
         call random_seed(size = n_seed)
         allocate(seed(n_seed))
         call random_seed(get=seed)
         
-        !a = 1.0_pr; b = 0.5_pr
         ! Assign random angular momentum
+        !$omp do
         do i = 1, momentum%size
             call random_number(c); call random_number(s)
             momentum%x(i) = sign(a, b - s)*c
@@ -163,12 +188,15 @@ contains
             call random_number(c); call random_number(s)
             momentum%z(i) = sign(a, b - s)*c
         end do
-
+        !$omp end do
+        
+        deallocate(seed)
+        !$omp end parallel
+   
         call kinetic_recalibration(momentum)
         call kinetic_recalibration_2(momentum)
         call kinetic_recalibration(momentum)
 
-        deallocate(seed)
     end subroutine init_kinetic 
 
     !> @brief Computes the energy error on one atom 
@@ -284,13 +312,19 @@ contains
     subroutine Berendsen_Thermostat(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
         real(pr) :: U_K, T, thermostat
-        
+        integer :: i 
         call kinetic(momentum, U_K, T)
         
         thermostat = gamma * ((T0 * (1.0_pr/T)) -1.0_pr)
-        momentum%x = momentum%x + thermostat * momentum%x
-        momentum%y = momentum%y + thermostat * momentum%y
-        momentum%z = momentum%z + thermostat * momentum%z
+        
+        !$omp parallel do
+        do i=1, N_particles
+            momentum%x(i) = momentum%x(i) + thermostat * momentum%x(i)
+            momentum%y(i) = momentum%y(i) + thermostat * momentum%y(i)
+            momentum%z(i) = momentum%z(i) + thermostat * momentum%z(i) 
+        end do
+        !$omp end parallel do
+
     end subroutine Berendsen_Thermostat
      
     !> @brief Sigmoid function of the Lennard Jones term
@@ -366,7 +400,6 @@ contains
         
         real(pr) :: density 
         integer :: n_max_density, tmp_lim
-        !real(pr) :: xj_loc, yj_loc, zj_loc, 
          real(pr) :: pos_x, pos_y, pos_z, rij_2, &
                     x_ij, y_ij, z_ij 
         
@@ -389,8 +422,9 @@ contains
         
         nb_elems = 0
 
-        !$omp parallel do private(dist_sq, pos_x, pos_y, pos_z, tmp_lim) &
-        !$omp private(x_ij, y_ij, z_ij, ni, mi, rij_2, sym, j)
+        !$omp parallel do                                       &
+        !$omp private(dist_sq, pos_x, pos_y, pos_z, rij_2)      &
+        !$omp private(x_ij, y_ij, z_ij, ni, mi, tmp_lim, sym, j)
         do i=1, N_particles 
             ni = nb_elems(i)
             pos_x = positions%x(i)
@@ -681,6 +715,7 @@ contains
         real(pr), parameter :: update_factor    = 0.5_pr * dt * CONVERSION_FORCE
         real(pr), parameter :: inv_mass_dt      = (1.0_pr / mass) * dt  
         
+        !$omp parallel do
         do i = 1, N_particles
             ! Update kinetic momentum for half the time step dt
             momentum%x(i) = momentum%x(i) - update_factor * forces%x(i)
@@ -692,16 +727,20 @@ contains
             positions%y(i) = positions%y(i) + momentum%y(i) * inv_mass_dt !/mass * dt
             positions%z(i) = positions%z(i) + momentum%z(i) * inv_mass_dt !/mass * dt
         end do
-        
+        !$omp end parallel do
+
         ! Update the forces (F(t+dt))
         call lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx, U)
-        
+       
+        !$omp parallel do
         do i = 1, N_particles
             ! Re update of the angular momentum
             momentum%x(i) = momentum%x(i) - update_factor * forces%x(i)
             momentum%y(i) = momentum%y(i) - update_factor * forces%y(i)
             momentum%z(i) = momentum%z(i) - update_factor * forces%z(i)
         end do
+        !$omp end parallel do
+
     end subroutine velocity_verlet
 
     ! Actual simulation progression function (update positions etc)
