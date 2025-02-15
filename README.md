@@ -51,35 +51,87 @@ These are the main formulas used in the simulation
 
 ---
 
-Lennard Jones Potential :
+## Lennard Jones Energy :
 
 ```math
-U^{LJ} = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} - 2 \times \left( \frac{\sigma}{r} \right)^{6} \right]
+
+\tilde{U}^{LJ} = \frac{4 \epsilon^*}{2}
+                    \sum_{i=1}^{N}
+                    \sum_{j > j}
+                    \left[ 
+                    \left( \frac{\sigma}{r} \right)^{12} 
+                    - 2 \times \left( \frac{\sigma}{r} \right)^{6}
+                    \right]
+                =   \sum_{i=1}^{N}
+                    \sum_{j > j}
+                    u_{ij}
+                
+
 ```
 
 ---
 
-Forces computations (gradient of Lennard Jones) :
+## Lennard Jones Potential :
+
 ```math
-\frac{\partial u_{ij}}{\partial x_i} = -48 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{14} - \left( \frac{\sigma}{r} \right)^{8} \right] \times \frac{x_i - x_j}{r^2_{ij}} 
+U^{LJ}(r) = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} 
+        - 2 \times \left( \frac{\sigma}{r} \right)^{6} \right]
 ```
 
 ---
 
-Sigmoid Correction : 
+## Forces computations (gradient of Lennard Jones) :
+```math
+\frac{\partial u_{ij}}{\partial x_i} = 
+    -48 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} 
+    - \left( \frac{\sigma}{r} \right)^{6} \right] 
+    \times \frac{x_i - x_j}{r^2_{ij}} 
+```
+
+---
+
+## Sigmoid Correction : 
 
 ```math
 \left\{
 \begin{array}{l}
-    P_5(r) = 1 - 10 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{3} 
-    + 15 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{4} 
-    + 6 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{5} \\
+    P_5(r) = 1 
+        - 10 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{3} 
+        + 15 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{4} 
+        + 6  \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{5} \\
 
-    x_{min} \leq x \leq x_{max} et (x_{min} = R_c - \delta_r, x_{max} = R_c + \delta_r)
+
+    \frac{\partial P_5}{\partial x_i} = 
+        - 30 \left( \frac{r - x_{min}}{x_{max} - x{min}} \right)^{2}
+        + 60 \left( \frac{r - x_{min}}{x_{max} - x{min}} \right)^{3}
+        - 30 \left( \frac{r - x_{min}}{x_{max} - x{min}} \right)^{4} \\
+
+    x_{min} \leq x \leq x_{max} \\
+
+    (x_{min} = R_c - \delta_r, x_{max} = R_c + \delta_r)
 \end{array}
 \right .
 ```
 
+Then the correction Lennard Jones and Forces with sigmoid for points between
+`R_c - dr < r_ij < R_c + dr` 
+to keep the equation continuous and differentiable (necessary as we are
+considering a cut off radius)
+
+### Lennard-Jones shifted :
+
+```math
+U^{LJ}(r) = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} 
+        - 2 \times \left( \frac{\sigma}{r} \right)^{6} \right] \times P_5(r)
+```
+
+### Forces : (gradient of the new L\_J term)
+
+```math
+\frac{\partial u^s_{ij}}{\partial x_i} = 
+    \frac{\partial u_{ij}}{\partial x_i} \times P_5(r)
+    + \frac{\partial P_5}{\partial x_i} \times U_{LJ}
+```
 ---
 
 Periodic Conditions and main formula :

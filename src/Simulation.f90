@@ -568,7 +568,7 @@ contains
         U_LJ = 0.0_pr
 
         ! thread private x,y,z,fx,fy,fz arrays
-        !$omp parallel private(x_loc, y_loc, z_loc) &
+        !$omp parallel private(x_loc, y_loc, z_loc)                                     &
         ! thread private indices
         !$omp private(ni, lim_i, mi, j, nj, i_sym, tid)                                 &  
         ! thread private computation variables for LJ term 
@@ -622,15 +622,15 @@ contains
                 ! (r*/r_ij) to the power precised (might rename)
                 potential_2     = sigma_squared * inv_rij2
                 potential_6     = potential_2   * potential_2 * potential_2
-                potential_8     = potential_6   * potential_2
+                !potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
-                potential_14    = potential_12  * potential_2
+                !potential_14    = potential_12  * potential_2
                 
                 ! ULJ compute
                 U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) + delta_U) 
                 
                 ! Gradient compute
-                gradient = potential_14 - potential_8 
+                gradient = potential_12 - potential_6
                 gradient = epsilon_forces * gradient * inv_rij2
             
                 grad_x = gradient * dist_x
@@ -661,9 +661,9 @@ contains
                 ! (r*/r_ij) to the power precised (might rename)
                 potential_2     = sigma_squared * inv_rij2
                 potential_6     = potential_2   * potential_2 * potential_2
-                potential_8     = potential_6   * potential_2
+                !potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
-                potential_14    = potential_12  * potential_2
+                !potential_14    = potential_12  * potential_2
                 
                 P5 = P5_correction(sqrt(r_ij2))
             
@@ -671,7 +671,7 @@ contains
                 U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) * P5 + delta_U) 
                 
                 ! Gradient compute
-                gradient = potential_14 - potential_8 
+                gradient = potential_12 - potential_6 
                 gradient = epsilon_forces * gradient * inv_rij2
             
                 grad_x = gradient * dist_x
