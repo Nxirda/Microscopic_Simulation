@@ -115,7 +115,7 @@ U^{LJ}(r) = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12}
 ```
 
 Then the correction Lennard Jones and Forces with sigmoid for points between
-`R_c - dr < r_ij < R_c + dr` 
+``R_c - dr < r_ij < R_c + dr``
 to keep the equation continuous and differentiable (necessary as we are
 considering a cut off radius)
 
@@ -135,7 +135,7 @@ U^{LJ}(r) = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12}
 ```
 ---
 
-Periodic Conditions and main formula :
+## Periodic Conditions and main formula :
 
 ```math
 \tilde{U}^{LJ}(R_{cut}) =   \frac{4 \epsilon^*}{2}
@@ -150,7 +150,7 @@ Periodic Conditions and main formula :
 
 ---
 
-Angular momentum  
+## Angular momentum  
 Velocity Verlet  
 -> with Verlet lists (sorted for efficiency)
 
@@ -176,7 +176,7 @@ Velocity Verlet
 
 ---
 
-Berendsen thermostat : 
+## Berendsen thermostat : 
 ```math
 \frac{dT}{dt} = \frac{T_0 - T}{\tau}
 ```

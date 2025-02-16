@@ -348,7 +348,6 @@ contains
         r_5 = r_4   * r_1
 
         P       = 1.0_pr - 10.0_pr * r_3 + 15.0_pr * r_4 -  6.0_pr * r_5
-        !P_deriv =        - 30.0_pr * r_2 + 60.0_pr * r_3 - 30.0_pr * r_4
         P_deriv = - 30.0_pr * inv_max_min * r_2 + 60.0_pr * inv_max_min * r_3 &
                   - 30.0_pr * inv_max_min * r_4 
     end subroutine 
