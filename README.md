@@ -75,7 +75,8 @@ These are the main formulas used in the simulation
 
 ```math
 U^{LJ}(r) = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12} 
-        - 2 \times \left( \frac{\sigma}{r} \right)^{6} \right]
+        - 2 \times \left( \frac{\sigma}{r} \right)^{6} \right] 
+        + \delta U 
 ```
 
 ---
@@ -98,7 +99,7 @@ U^{LJ}(r) = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12}
     P_5(r) = 1 
         - 10 \left( \frac{r - r_{min}}{r_{max} - r_{min}} \right)^{3} 
         + 15 \left( \frac{r - r_{min}}{r_{max} - r_{min}} \right)^{4} 
-        + 6  \left( \frac{r - r_{min}}{r_{max} - r_{min}} \right)^{5} \\
+        - 6  \left( \frac{r - r_{min}}{r_{max} - r_{min}} \right)^{5} \\
 
 
     \frac{\partial P_5}{\partial x_i} = 
