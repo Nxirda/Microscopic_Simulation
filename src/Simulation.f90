@@ -23,7 +23,7 @@ contains
     
     !> @brief Initializes the simulation system.
     !> 
-    !> This function takes the different structures, the number of particles
+    !> Takes the different structures, the number of particles
     !> and the .xyz file used to store particles and initializes the system
     !> by allocating the structures and setting the initial conditions
     !>
@@ -66,7 +66,7 @@ contains
     
     !> @brief Deallocate and destroy the simulation system.
     !> 
-    !> This functions takes the allocated struct and ensure they are correctly 
+    !> Takes the allocated struct and ensure they are correctly 
     !> destroyed at the end of the program if it has been called 
     !>
     !> @param[inout] r The structure that holds the positions (an SoA_Vec3)
@@ -82,7 +82,7 @@ contains
    
     !> @brief Recalibrates the system momentums and temperature
     !> 
-    !> This subroutine takes the momentums struct and recalibrates them 
+    !> Takes the momentums struct and recalibrates them 
     !> in order to make them correspond to the desired target temperature
     !>
     !> @param[inout] momentum The structure that holds the kinetic momentums
@@ -110,7 +110,7 @@ contains
     
     !> @brief Recalibrates the system momentums and temperature
     !> 
-    !> This subroutine takes the momentums struct and recalibrates them 
+    !> Takes the momentums struct and recalibrates them 
     !> in order to make them correspond to the desired target temperature,
     !> this correction is based on the Newton law of motion
     !>
@@ -202,7 +202,7 @@ contains
 
     !> @brief Computes the energy error on one atom 
     !> 
-    !> This denotes the interactions with the particles outside of the cut off
+    !> Denotes the interactions with the particles outside of the cut off
     !> radius. The formula to compute it is 
     !> delta U(Rc) = 16 * pi * rho * epsilon * (1/(9 * RC ^9) - 2/(3 * RC ^3) 
     !> As this term is constant for each particle it's possible to compute it 
@@ -270,7 +270,7 @@ contains
     
     !> @brief Computes the temperature and kinetic energy of the system
     !> 
-    !> This computes the temperature and kinetic energy based on the 
+    !> Computes the temperature and kinetic energy based on the 
     !> kinetic momentums of the system
     !>
     !> @param[in] momentum Thme kinetic momentum of the system (a SoA_Vec3)
@@ -330,29 +330,32 @@ contains
      
     !> @brief Sigmoid function of the Lennard Jones term
     !> 
-    !> This function is used to make the Lennard Jones term still continuous
+    !> Used to make the Lennard Jones term still continuous
     !> and differentiable even after applying the cut off radius
     !>
     !> @param[in] x The value on which to apply the sigmoid correction
-    !> @return P the corrected term
+    !> @param[inout] P, P_deriv Reals that represents the sigmoid correction for a given distance
     !> 
-    function P5_correction(x) result(P)
-        real(pr), intent(in) :: x
-        real(pr) :: P
-        real(pr) :: r, r_2, r_3, r_4, r_5
+    subroutine P5_correction(r, P, P_deriv) 
+        real(pr), intent(in) :: r
+        real(pr), intent(inout) :: P, P_deriv
+        real(pr) :: r_1, r_2, r_3, r_4, r_5
         
-        r   = (x - r_min) * inv_max_min
-        r_2 = r     * r
-        r_3 = r_2   * r
+        r_1 = (r - r_min) * inv_max_min
+        r_2 = r_1   * r_1
+        r_3 = r_2   * r_1
         r_4 = r_2   * r_2
-        r_5 = r_4   * r
+        r_5 = r_4   * r_1
 
-        P = 1.0_pr - 10.0_pr * r_3 + 15.0_pr * r_4 - 6.0_pr * r_5
-    end function
+        P       = 1.0_pr - 10.0_pr * r_3 + 15.0_pr * r_4 -  6.0_pr * r_5
+        !P_deriv =        - 30.0_pr * r_2 + 60.0_pr * r_3 - 30.0_pr * r_4
+        P_deriv = - 30.0_pr * inv_max_min * r_2 + 60.0_pr * inv_max_min * r_3 &
+                  - 30.0_pr * inv_max_min * r_4 
+    end subroutine 
 
     !> @brief Corrects the positions in the PBC box
     !> 
-    !> This function is used to fix the coordinates of the points in the simulation
+    !> Used to fix the coordinates of the points in the simulation
     !> so they never leave the main box that will be replicated via the Periodic
     !> Boundary Conditions (still physically correct)
     !>
@@ -377,7 +380,7 @@ contains
 
     !> @brief Build the verlet lists of the system
     !> 
-    !> This function is used to construct the verlet lists of the current system,
+    !> Used to construct the verlet lists of the current system,
     !> ie for each particles, build a list of it's neighbors that lies inside the 
     !> cut off radius in order to  diminish the overall computation complexity by
     !> considering fewer points that the naive approach. It also sorts the list in
@@ -452,12 +455,11 @@ contains
         end do
         !$omp end parallel do 
 
-        !call sort_verlet_lists(positions, neighbor, nb_elems, limit_idx)
     end subroutine build_verlet_lists
     
     !> @brief Quick sort helper for the verlet lists
     !> 
-    !> This function is a quick sort applied on the verlet lists that are 
+    !> Quick sort applied on the verlet lists that are 
     !> beeing built
     !>
     !> @param[in] first The index of the first element to consider
@@ -513,7 +515,7 @@ contains
     
     !> @brief Destroy the verlet lists
     !> 
-    !> This function is destroying and freeing the memory of the verlet lists 
+    !> Destroying and freeing the memory of the verlet lists 
     !>
     !> @param[inout] neighbor A 2D array containing every neighbors inside the cut off
     !>               radius for each point (particle/atom)
@@ -522,29 +524,36 @@ contains
         integer, allocatable, dimension(:,:) :: neighbor
         deallocate(neighbor)
     end subroutine destroy_verlet_lists
-    
-    ! This replica of the LJ function, it  actually takes the P5 term into
-    ! consideration for the point included between r_cut - delta_r and r_cut
-    ! + delta_r and takes a sorted array as a param in order to avoid branching
-    subroutine lennard_jones_sorted(positions, forces, neighbor, nb_elems,limit_idx, U_LJ)
+
+    !> @brief Compute the potential energy and updates the forces
+    !>
+    !> Given the verlet lists, computes the LJ potential energy,
+    !> this version takes the P5 term into consideration for the points included 
+    !> between r_cut - delta_r and r_cut+ delta_r and takes a sorted array as a 
+    !> param in order to avoid branching
+    !> 
+    !> @param[in] positions A Soa_Vec3 containing the positions of each molecule
+    !> @param[inout] forces A Soa_Vec3 containing the forces applied on each molecule
+    !> @param[inout] neighbor A 2D array containing every neighbors inside the cut off radius for each point (particle/atom)
+    !> @param[in] nb_elems An array containing the number of molecules inside the cut off radius for each molecule
+    !> @param[in] limit_idx An array containing the index where the molecules are in [r_cut - dr, r_cut+ dr] 
+    !> @param[in] U_LJ A real that represents the current potential energy
+    !>
+    subroutine lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx, U_LJ)
         type(Soa_Vec3), intent(in) :: positions
         type(Soa_Vec3), intent(inout) :: forces
         integer, dimension(:), intent(in) :: nb_elems
         integer, dimension(:), intent(in) :: limit_idx
         integer, dimension(:,:), intent(in) :: neighbor
-        
+        real(pr), intent(inout) :: U_LJ 
         integer :: i, j, ni, nj, mi, i_sym, lim_i
-        real(pr) :: r_ij2, inv_rij2, P5 ! Squared distance
+        real(pr) :: r_ij, r_ij2, inv_rij2, P5, P_deriv ! Squared distance
 
-        real(pr) ::  tmp_x,  tmp_y,  tmp_z,     &
-                    tmp_fx, tmp_fy, tmp_fz,     &
-                    dist_x, dist_y, dist_z,     &
-                    grad_x, grad_y, grad_z
+        real(pr) :: tmp_x,  tmp_y,  tmp_z, tmp_fx, tmp_fy, tmp_fz,     &
+                    dist_x, dist_y, dist_z, grad_x, grad_y, grad_z
 
-        real(pr) :: U_LJ, gradient              
-        real(pr) :: potential_12, potential_6,  &   ! Terms for LJ term
-                    potential_14, potential_8,  &   ! Terms for Gradient
-                    potential_2                     ! Base value (memoize)
+        real(pr) :: tmp_U, gradient         
+        real(pr) :: potential_12, potential_6, potential_2  
         
         ! size of x_loc is then the max_neighbor we got previously
         ! ie neighbor dim / 2 to take the space for sym images into
@@ -561,22 +570,15 @@ contains
         allocate(fy_loc(N_particles, n_threads))
         allocate(fz_loc(N_particles, n_threads))
 
-        ! Reset the forces
-        !forces%x  = 0.0_pr; forces%y  = 0.0_pr; forces%z  = 0.0_pr
-        fx_loc = 0.0_pr; fy_loc = 0.0_pr; fz_loc = 0.0_pr
-        ! Reset LJ term
-        U_LJ = 0.0_pr
+        ! Reset the forces && LJ_term
+        fx_loc = 0.0_pr; fy_loc = 0.0_pr; fz_loc = 0.0_pr; U_LJ = 0.0_pr
 
-        ! thread private x,y,z,fx,fy,fz arrays
-        !$omp parallel private(x_loc, y_loc, z_loc)                                     &
-        ! thread private indices
-        !$omp private(ni, lim_i, mi, j, nj, i_sym, tid)                                 &  
-        ! thread private computation variables for LJ term 
-        !$omp private(dist_x, dist_y, dist_z, r_ij2, inv_rij2)                          &
-        ! thread private computation variables for the gradient
-        !$omp private(grad_x, grad_y, grad_z, gradient, P5)                             &
-        !$omp private(tmp_fx, tmp_fy, tmp_fz, tmp_x, tmp_y, tmp_z)                      &
-        !$omp private(potential_2, potential_6, potential_8, potential_12, potential_14) 
+        !$omp parallel private(x_loc, y_loc, z_loc)                     &
+        !$omp private(ni, lim_i, mi, j, nj, i_sym, tid)                 &  
+        !$omp private(tmp_fx, tmp_fy, tmp_fz, tmp_x, tmp_y, tmp_z)      &
+        !$omp private(grad_x, grad_y, grad_z, gradient, P5, P_deriv)    &
+        !$omp private(r_ij, potential_2, potential_6,  potential_12)    &
+        !$omp private(dist_x, dist_y, dist_z, r_ij2, inv_rij2, tmp_U)
 
         tid = omp_get_thread_num() + 1 !index starts at 0 ?
 
@@ -599,9 +601,9 @@ contains
             end do
 
             ! Extract loop invariant
-            tmp_x = positions%x(i); tmp_fx = 0.0_pr !forces%x(i)
-            tmp_y = positions%y(i); tmp_fy = 0.0_pr !forces%y(i)
-            tmp_z = positions%z(i); tmp_fz = 0.0_pr !forces%z(i)
+            tmp_x = positions%x(i); tmp_fx = 0.0_pr 
+            tmp_y = positions%y(i); tmp_fy = 0.0_pr 
+            tmp_z = positions%z(i); tmp_fz = 0.0_pr 
            
             mi = 1.0_pr
             ! Computation loop on the contiguous arrays
@@ -619,12 +621,10 @@ contains
                 
                 inv_rij2 = 1.0_pr/r_ij2
                 
-                ! (r*/r_ij) to the power precised (might rename)
+                ! (sigma/r_ij) to the power precised 
                 potential_2     = sigma_squared * inv_rij2
                 potential_6     = potential_2   * potential_2 * potential_2
-                !potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
-                !potential_14    = potential_12  * potential_2
                 
                 ! ULJ compute
                 U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) + delta_U) 
@@ -638,9 +638,9 @@ contains
                 grad_z = gradient * dist_z
                 
                 ! This is storing fx(i) and fx(j)
-                tmp_fx = tmp_fx + grad_x;   fx_loc(nj, tid) = fx_loc(nj, tid) - grad_x
-                tmp_fy = tmp_fy + grad_y;   fy_loc(nj, tid) = fy_loc(nj, tid) - grad_y
-                tmp_fz = tmp_fz + grad_z;   fz_loc(nj, tid) = fz_loc(nj, tid) - grad_z
+                tmp_fx = tmp_fx + grad_x;   fx_loc(nj, tid) = fx_loc(nj, tid) + grad_x
+                tmp_fy = tmp_fy + grad_y;   fy_loc(nj, tid) = fy_loc(nj, tid) + grad_y
+                tmp_fz = tmp_fz + grad_z;   fz_loc(nj, tid) = fz_loc(nj, tid) + grad_z
             end do
 
             ! Computation loop for the points between rc - dr and rc + dr
@@ -658,30 +658,33 @@ contains
                
                 inv_rij2 = 1.0_pr/r_ij2
                 
-                ! (r*/r_ij) to the power precised (might rename)
+                ! (sigma/r_ij) to the power precised 
                 potential_2     = sigma_squared * inv_rij2
                 potential_6     = potential_2   * potential_2 * potential_2
-                !potential_8     = potential_6   * potential_2
                 potential_12    = potential_6   * potential_6
-                !potential_14    = potential_12  * potential_2
+               
+                r_ij = sqrt(r_ij2)
+                call P5_correction(r_ij, P5, P_deriv)
                 
-                P5 = P5_correction(sqrt(r_ij2))
-            
                 ! ULJ compute | factor two is due to carbon carbon iteractions
-                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) * P5 + delta_U) 
+                tmp_U = (potential_12 - 2.0_pr * potential_6) + delta_U
+                U_LJ = U_LJ + (tmp_U * P5) 
                 
                 ! Gradient compute
                 gradient = potential_12 - potential_6 
                 gradient = epsilon_forces * gradient * inv_rij2
-            
-                grad_x = gradient * dist_x
-                grad_y = gradient * dist_y
-                grad_z = gradient * dist_z
+                ! New part of the derivative 
+                gradient = gradient * P5
+                
+                ! Take into account the P5 correction term
+                grad_x = gradient * dist_x + (P_deriv * (dist_x * 1.0_pr / r_ij)) * tmp_U
+                grad_y = gradient * dist_y + (P_deriv * (dist_y * 1.0_pr / r_ij)) * tmp_U
+                grad_z = gradient * dist_z + (P_deriv * (dist_z * 1.0_pr / r_ij)) * tmp_U
                 
                 ! This is storing fx(i) and fx(j)
-                tmp_fx = tmp_fx + grad_x;   fx_loc(nj, tid) = fx_loc(nj, tid) - grad_x
-                tmp_fy = tmp_fy + grad_y;   fy_loc(nj, tid) = fy_loc(nj, tid) - grad_y
-                tmp_fz = tmp_fz + grad_z;   fz_loc(nj, tid) = fz_loc(nj, tid) - grad_z
+                tmp_fx = tmp_fx + grad_x;   fx_loc(nj, tid) = fx_loc(nj, tid) + grad_x
+                tmp_fy = tmp_fy + grad_y;   fy_loc(nj, tid) = fy_loc(nj, tid) + grad_y
+                tmp_fz = tmp_fz + grad_z;   fz_loc(nj, tid) = fz_loc(nj, tid) + grad_z
             end do
             
             ! stores of forces
@@ -691,7 +694,7 @@ contains
         end do
         !$omp end do
 
-        ! Store thre reciprocal forces here to avoid race cond 
+        ! Store thre reciprocal forces here to avoid race condition
         !$omp do 
         do i=1, N_particles
             tmp_fx = 0.0_pr; tmp_fy = 0.0_pr; tmp_fz = 0.0_pr
@@ -700,9 +703,9 @@ contains
                 tmp_fy = tmp_fy + fy_loc(i,j)
                 tmp_fz = tmp_fz + fz_loc(i,j)
             end do
-            forces%x(i) = forces%x(i) + tmp_fx
-            forces%y(i) = forces%y(i) + tmp_fy
-            forces%z(i) = forces%z(i) + tmp_fz
+            forces%x(i) = forces%x(i) - tmp_fx
+            forces%y(i) = forces%y(i) - tmp_fy
+            forces%z(i) = forces%z(i) - tmp_fz
         end do
         !$omp end do
 
@@ -710,16 +713,25 @@ contains
          
         ! compute final LJ term for the current iteration
         U_LJ = LJ_const * U_LJ
-        
+         
         deallocate(fx_loc)
         deallocate(fy_loc)
         deallocate(fz_loc)
     end subroutine lennard_jones_sorted
    
-    ! From the forces updated at t, compute the velocity verlet iteration
+    !> @brief Advance one step of the velocity verlet algorithm
+    !>
+    !> @param[inout] positions A Soa_Vec3 that contains the position of each molecule
+    !> @param[inout] forces   A Soa_Vec3 that contains the forces applied on each molecule
+    !> @param[inout] momentum A Soa_Vec3 that contains the kinetic momentums of each molecule
+    !> @param[inout] neighbor A 1D array that contains the neighbors inside the cut off radius of the current point
+    !> @param[in] nb_elems A 1D array that contains the number of neighbor inside the cut off radius 
+    !> @param[in] limit_idx A 1D array that contains index of the first element that goes in [r_cut - dr, r_cut + dr]
+    !> @param[out] U_LJ the Lennard Jones potential energy
+    !>
     subroutine velocity_verlet(positions, forces, momentum, neighbor, nb_elems &
-                                , limit_idx, U)
-        real(pr), intent(out) :: U
+                                , limit_idx, U_LJ)
+        real(pr), intent(out) :: U_LJ
         integer, intent(in), dimension(:,:) :: neighbor
         integer, intent(in), dimension(N_particles) :: nb_elems
         integer, intent(in), dimension(N_particles) :: limit_idx
@@ -744,7 +756,7 @@ contains
         !$omp end parallel do
 
         ! Update the forces (F(t+dt))
-        call lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx, U)
+        call lennard_jones_sorted(positions, forces, neighbor, nb_elems, limit_idx, U_LJ)
        
         !$omp parallel do
         do i = 1, N_particles
@@ -757,10 +769,19 @@ contains
 
     end subroutine velocity_verlet
 
-    ! Actual simulation progression function (update positions etc)
-    ! we can do multiple time steps algorithm with strong interactions beeing
-    ! the ones for lennard jones at cur_off_radius - delta_t and the weak ones
-    ! beeing in the transition zone of the rc (between rc - delta_r and rc + delta_r)
+    !> @brief Main simulation, prepare data and runs the simulation
+    !> 
+    !> Actual simulation progression function that updates positions, forces
+    !> and momentums and output results as needed. It is responsible for building
+    !> the verlet lists.
+    !>
+    !> @param[inout] positions A Soa_Vec3 that contains the position of each molecule
+    !> @param[inout] forces   A Soa_Vec3 that contains the forces applied on each molecule
+    !> @param[inout] momentum A Soa_Vec3 that contains the kinetic momentums of each molecule
+    !> @param[in] n_steps An integer that represents the number of steps to run
+    !> @param[in] m_steps An integer that represents the number of iterations to run before recalibrating the system
+    !> @param[in] output_frequency An integer that represents the number of iterations to run before outputing in the CSV/PDB
+    !>
     subroutine simulation_iterations(positions, forces, momentum, n_steps, m_steps, &
                                     output_frequency)
 

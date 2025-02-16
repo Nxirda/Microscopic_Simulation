@@ -96,15 +96,16 @@ U^{LJ}(r) = 4 \epsilon \left[ \left( \frac{\sigma}{r} \right)^{12}
 \left\{
 \begin{array}{l}
     P_5(r) = 1 
-        - 10 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{3} 
-        + 15 \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{4} 
-        + 6  \left( \frac{r - x_{min}}{r_{max} - x_{min}} \right)^{5} \\
+        - 10 \left( \frac{r - r_{min}}{r_{max} - r_{min}} \right)^{3} 
+        + 15 \left( \frac{r - r_{min}}{r_{max} - r_{min}} \right)^{4} 
+        + 6  \left( \frac{r - r_{min}}{r_{max} - r_{min}} \right)^{5} \\
 
 
     \frac{\partial P_5}{\partial x_i} = 
-        - 30 \left( \frac{r - x_{min}}{x_{max} - x{min}} \right)^{2}
-        + 60 \left( \frac{r - x_{min}}{x_{max} - x{min}} \right)^{3}
-        - 30 \left( \frac{r - x_{min}}{x_{max} - x{min}} \right)^{4} \\
+        - \frac{30}{r_{max} - r_{min}} \left( \frac{r - r_{min}}{r_{max} - r_{min}} \right)^{2}
+        + \frac{60}{r_{max} - r_{min}} \left( \frac{r - r_{min}}{r_{max} - r_{min}} \right)^{3}
+        - \frac{30}{r_{max} - r_{min}} \left( \frac{r - x_{min}}{x_{max} - x{min}} \right)^{4} 
+        \times \frac{x_j - x_i}{r} \\
 
     x_{min} \leq x \leq x_{max} \\
 

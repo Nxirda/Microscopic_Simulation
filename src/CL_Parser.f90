@@ -12,13 +12,15 @@ module CL_Parser
 
 contains
 
+    !> @brief Print the helper in the command line 
+    !>
     subroutine print_helper
         write(stderr, '("Usage is : ", a," [-h]")') trim(program_name)
         write(stderr, *)
         write(stderr, '("Options :")')
         write(stderr, '("-h, --help                     | Show this message and exit")')
         write(stderr, '("-v, --verbose                  | Enable verbose output                                 (default : off)")')
-        write(stderr, '("-i, --input_file   <filename>  | Sets the input file")')
+        write(stderr, '("-i, --input_file <filename>    | Sets the input file")')
         write(stderr, '("-pf, --pdb_file  <filename>    | Sets the output pdb file")')
         write(stderr, '("-cf, --csv_file  <filename>    | Sets the output csv file")')
         write(stderr, *)
@@ -31,6 +33,12 @@ contains
         stop 
     end subroutine print_helper
 
+    !> @brief parses the command line 
+    !>
+    !> Arguments given by the user are parsed here,
+    !> the goal is to provide a way to manipulate the simulation by using 
+    !> runtime flags for various parameters
+    !> 
     subroutine parse_cl
         integer :: nb_args, i
 

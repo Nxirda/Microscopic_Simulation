@@ -9,7 +9,10 @@ module IO_Handler
     integer :: pdb_fd, csv_fd, nb_lines
 
 contains
-    !
+    !> @brief takes the input file and opens a file descriptor to it
+    !>
+    !> @param filename A string that contains the path to the file
+    !>
     subroutine init_input_file(filename)
         character(len=*), intent(inout) :: filename
         
@@ -18,7 +21,12 @@ contains
         end if
     end subroutine init_input_file
 
-    ! 
+    !> @brief Simpler helper function that counts the number of lines in a file
+    !>
+    !> @param filename A string that contains the path to the file
+    !>
+    !> @return num_lines An integer that contains the number of lines in the file ...
+    !>
     function count_lines(filename) result(num_lines)
         character(len=*), intent(in) :: filename
         integer :: num_lines, fd, io_stat
@@ -52,7 +60,12 @@ contains
         end do
     end function count_lines
 
-    ! Read .xyz file
+    !> @brief Reads and parse a .xyz into simulation structure for paticles
+    !>
+    !> @param[in] filename A string that represents the path to the .xyz file
+    !> @param[in] size An integer that represents the number of particles to read
+    !> @param[inout] x,y,z 1D arrays that will contain the position of the particles after parsing
+    !>
     subroutine parse_file(filename, size, x, y, z)
         integer, intent(in) :: size
         character(len=*), intent(in) :: filename
@@ -94,7 +107,10 @@ contains
         close(fd)
     end subroutine parse_file
 
-    ! Output file handler
+    ! @brief Opens a file descriptor to a pdb or creates a new one if none
+    !>
+    !> @param[inout] filename A string that contains the path to the pdb or will have it if none
+    !>
     subroutine init_output_pdb_file(filename)        
         character(len=*), intent(inout) :: filename
         integer :: io_stat, fd
@@ -123,7 +139,17 @@ contains
         pdb_fd = fd
     end subroutine init_output_pdb_file
 
-    ! https://www.biostat.jhsph.edu/~iruczins/teaching/260.655/links/pdbformat.pdf
+
+
+    !> @brief Outputs the data in the pdb file
+    !>
+    !> https://www.biostat.jhsph.edu/~iruczins/teaching/260.655/links/pdbformat.pdf
+    !>
+    !> @param[in] size An integer that represents the number of particles in the system
+    !> @param[in] XDIM, YDIM, ZDIM Reals that represntes the size of the periodic boxes on each dim
+    !> @param[in] ITERATION An integer that represents the current iteration of the simulation
+    !> @param[in] x,y,z 1D arrays that contains the positions on each direction for each particle
+    !>
     subroutine output_pdb(size, XDIM, YDIM, ZDIM, ITERATION, x, y, z)
         integer, intent(in) :: size 
         integer, intent(in) :: ITERATION
@@ -177,11 +203,15 @@ contains
         flush(pdb_fd)
     end subroutine output_pdb
 
+    !> @brief closes the file descriptor to the csv 
     subroutine close_pdb_output
         close(pdb_fd)
     end subroutine close_pdb_output
 
-    ! Output file handler
+    ! @brief Opens a file descriptor to a csv or creates a new one if none
+    !>
+    !> @param[inout] filename A string that contains the path to the csv or will have it if none
+    !>
     subroutine init_output_csv_file(filename)        
         character(len=*), intent(inout) :: filename
         integer :: io_stat, fd
@@ -213,7 +243,15 @@ contains
         write(csv_fd, '(A)') "Step,SumForces,SumMomentum,U_LJ,U_K,SumEnergy,T"
     end subroutine init_output_csv_file
 
-    ! 
+    !> @brief Outputs the data in the csv file
+    !>
+    !> @param[in] iter An integer that represents the current iteration of the simulation
+    !> @param[in] fx,fy,fz 1D arrays that contains the forces applied on each direction for each particle
+    !> @param[in] px,py,pz 1D array that contains the momentums on each direction for each particle
+    !> @param[in] U_LJ A real that contains the current potential energy of the system
+    !> @param[in] U_K A real that contains the current kinetic energy of the system
+    !> @param[in] T A real that contains the current temprature of the system
+    !>
     subroutine output_csv(iter,fx, fy, fz, px, py, pz, U_LJ, U_K, T)
         integer, intent(in) :: iter 
         real(pr), dimension(:), intent(in) :: fx, fy, fz, px, py, pz
@@ -230,12 +268,19 @@ contains
 
         flush(csv_fd)
     end subroutine output_csv
-
+    
+    !> @brief closes the file descriptor to the csv 
     subroutine close_csv_output
         close(csv_fd)
     end subroutine close_csv_output
 
-    !
+    !> @brief Prints various infos if the verbose flag is on
+    !>
+    !> @param[in] input_file The file containing the positions of the particles at initialization
+    !> @param[in] nb_particles The number of particles in the system
+    !> @param[in] pdb_file The path to the pdb output file given 
+    !> @param[in] csv_file The path to the csv output file given
+    !>  
     subroutine print_infos(nb_particles, input_file, pdb_file, csv_file)
         character(len=*), intent(in) :: input_file, pdb_file, csv_file
         integer, intent(in) :: nb_particles
