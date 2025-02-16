@@ -10,7 +10,7 @@ set(FORTRAN_COMPILER "gfortran")
 # Only tested with gfortran
 if (FORTRAN_COMPILER STREQUAL "gfortran")
     set(CMAKE_Fortran_COMPILER "gfortran")
-    set(CMAKE_Fortran_FLAGS_RELEASE "-O3 -march=native")
+    set(CMAKE_Fortran_FLAGS_RELEASE "-g -O3 -march=native")
     set(CMAKE_Fortran_FLAGS_DEBUG "-O0 -g3 -Wall -Wextra -Wpedantic -Wconversion")
     set(CMAKE_Fortran_LINK_FLAGS_RELEASE "-flto")
     set(CMAKE_Fortran_LINK_FLAGS_DEBUG "")

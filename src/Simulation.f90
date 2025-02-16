@@ -694,7 +694,7 @@ contains
         !$omp end do
 
         ! Store thre reciprocal forces here to avoid race condition
-        !$omp do 
+        !$omp do nowait 
         do i=1, N_particles
             tmp_fx = 0.0_pr; tmp_fy = 0.0_pr; tmp_fz = 0.0_pr
             do j=1, n_threads
