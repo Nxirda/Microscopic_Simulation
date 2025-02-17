@@ -55,7 +55,7 @@ module Constants
     ! Correction term : P5(x), sigmoid applied to keep Lennard Jones
     ! term continuous and differentiable. It is applied only on points
     ! in [rcut - dr, rcut + dr]
-    real(pr), parameter :: dr           = 5.0_pr 
+    real(pr), parameter :: dr           = 0.3_pr * r_cut!3.0_pr 
     real(pr), parameter :: r_min        = r_cut - dr    ! Lower limit of distances
     real(pr), parameter :: r_max        = r_cut + dr    ! Upper limit of distances
     real(pr), parameter :: inv_max_min  = 1.0_pr/(r_max - r_min)

@@ -347,9 +347,9 @@ contains
         r_4 = r_2   * r_2
         r_5 = r_4   * r_1
 
-        P       = 1.0_pr - 10.0_pr * r_3 + 15.0_pr * r_4 -  6.0_pr * r_5
-        P_deriv = - 30.0_pr * inv_max_min * r_2 + 60.0_pr * inv_max_min * r_3 &
-                  - 30.0_pr * inv_max_min * r_4 
+        P       = 1.0_pr - 10.0_pr * r_3 + 15.0_pr * r_4 - 6.0_pr * r_5
+        P_deriv = - (30.0_pr * inv_max_min) * r_2 + (60.0_pr * inv_max_min) * r_3 &
+                  - (30.0_pr * inv_max_min) * r_4 
     end subroutine 
 
     !> @brief Corrects the positions in the PBC box
@@ -413,14 +413,13 @@ contains
         end if
         
         nb_elems = 0
-        limit_idx = 0
 
         !$omp parallel do                                       &
         !$omp private(dist_sq, pos_x, pos_y, pos_z, rij_2)      &
         !$omp private(x_ij, y_ij, z_ij, ni, mi, lim, sym, j)
         do i=1, N_particles 
             ni = nb_elems(i)
-            lim = limit_idx(i) 
+            lim = 0 
 
             pos_x = positions%x(i)
             pos_y = positions%y(i)
@@ -441,8 +440,9 @@ contains
                         dist_sq(ni)         = rij_2
                         neighbor(i, mi)     = j
                         neighbor(i, mi+1)   = sym
-                        
-                        if(rij_2 < pow_r_min_2) then 
+                       
+                        ! care leq here because otherwise we will have 0
+                        if(rij_2 <= pow_r_min_2) then
                             lim = lim + 1
                         end if
                     end if
@@ -548,8 +548,9 @@ contains
         integer :: i, j, ni, nj, mi, i_sym, lim_i
         real(pr) :: r_ij, r_ij2, inv_rij2, P5, P_deriv ! Squared distance
 
-        real(pr) :: tmp_x,  tmp_y,  tmp_z, tmp_fx, tmp_fy, tmp_fz,     &
-                    dist_x, dist_y, dist_z, grad_x, grad_y, grad_z
+        real(pr) :: tmp_x,  tmp_y,  tmp_z, tmp_fx, tmp_fy, tmp_fz,      &
+                    dist_x, dist_y, dist_z, grad_x, grad_y, grad_z,     &
+                    U_LJ_loc
 
         real(pr) :: tmp_U, gradient         
         real(pr) :: potential_12, potential_6, potential_2  
@@ -559,34 +560,35 @@ contains
         ! account
         integer :: n_threads, tid
         real(pr), dimension(size(neighbor, 2)) :: x_loc, y_loc, z_loc
-        real(pr), allocatable, dimension(:, :) :: fx_loc, fy_loc, fz_loc 
-
+        real(pr), dimension(size(neighbor, 2)) :: fx_loc, fy_loc, fz_loc
+        real(pr), allocatable, dimension(:, :) :: fx, fy, fz
         ! Gave me a bit of headeach why the F is it not omp_get_num_thread
         ! like in C ????
         n_threads = omp_get_max_threads()
 
-        allocate(fx_loc(N_particles, n_threads))
-        allocate(fy_loc(N_particles, n_threads))
-        allocate(fz_loc(N_particles, n_threads))
+        allocate(fx(N_particles, n_threads))
+        allocate(fy(N_particles, n_threads))
+        allocate(fz(N_particles, n_threads))
 
         ! Reset the forces && LJ_term
-        fx_loc = 0.0_pr; fy_loc = 0.0_pr; fz_loc = 0.0_pr; U_LJ = 0.0_pr
+        fx = 0.0_pr; fy = 0.0_pr; fz = 0.0_pr; U_LJ = 0.0_pr
 
-        !$omp parallel private(x_loc, y_loc, z_loc)                     &
-        !$omp private(ni, lim_i, mi, j, nj, i_sym, tid)                 &  
-        !$omp private(tmp_fx, tmp_fy, tmp_fz, tmp_x, tmp_y, tmp_z)      &
-        !$omp private(grad_x, grad_y, grad_z, gradient, P5, P_deriv)    &
-        !$omp private(r_ij, potential_2, potential_6,  potential_12)    &
+        !$omp parallel private(x_loc, y_loc, z_loc, fx_loc, fy_loc, fz_loc)     &
+        !$omp private(ni, lim_i, mi, j, nj, i_sym, tid, U_LJ_loc)               &  
+        !$omp private(tmp_fx, tmp_fy, tmp_fz, tmp_x, tmp_y, tmp_z)              &
+        !$omp private(grad_x, grad_y, grad_z, gradient, P5, P_deriv)            &
+        !$omp private(r_ij, potential_2, potential_6,  potential_12)            &
         !$omp private(dist_x, dist_y, dist_z, r_ij2, inv_rij2, tmp_U)
 
-        tid = omp_get_thread_num() + 1 !index starts at 0 ?
+        tid = omp_get_thread_num() + 1 
 
-        !$omp do reduction(+:U_LJ)
+        !$omp do reduction(+:U_LJ) 
         do i = 1, N_particles 
             ni = nb_elems(i)
             lim_i = limit_idx(i)
-            mi = 1.0_pr
-            
+            mi = 1
+            U_LJ_loc = 0.0_pr
+
             ! Load non contiguous part into contiguous arrays for points
             ! withing rc + dr
             do j=1, ni
@@ -604,12 +606,10 @@ contains
             tmp_y = positions%y(i); tmp_fy = 0.0_pr 
             tmp_z = positions%z(i); tmp_fz = 0.0_pr 
            
-            mi = 1.0_pr
+            !mi = 1.0_pr
             ! Computation loop on the contiguous arrays
+            !$omp simd reduction(+:U_LJ_loc)
             do j = 1, lim_i
-                nj = neighbor(i, mi)
-                mi = mi + 2
-
                 dist_x = tmp_x - x_loc(j)
                 dist_y = tmp_y - y_loc(j)
                 dist_z = tmp_z - z_loc(j)
@@ -626,7 +626,7 @@ contains
                 potential_12    = potential_6   * potential_6
                 
                 ! ULJ compute
-                U_LJ = U_LJ + ((potential_12 - 2.0_pr * potential_6) + delta_U) 
+                U_LJ_loc = U_LJ_loc + ((potential_12 - 2.0_pr * potential_6) + delta_U) 
                 
                 ! Gradient compute
                 gradient = potential_12 - potential_6
@@ -637,16 +637,14 @@ contains
                 grad_z = gradient * dist_z
                 
                 ! This is storing fx(i) and fx(j)
-                tmp_fx = tmp_fx + grad_x;   fx_loc(nj, tid) = fx_loc(nj, tid) + grad_x
-                tmp_fy = tmp_fy + grad_y;   fy_loc(nj, tid) = fy_loc(nj, tid) + grad_y
-                tmp_fz = tmp_fz + grad_z;   fz_loc(nj, tid) = fz_loc(nj, tid) + grad_z
+                tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x  
+                tmp_fy = tmp_fy + grad_y;   fy_loc(j) = grad_y 
+                tmp_fz = tmp_fz + grad_z;   fz_loc(j) = grad_z
             end do
 
             ! Computation loop for the points between rc - dr and rc + dr
+            !$omp simd reduction(+:U_LJ_loc)
             do j = lim_i+1, ni
-                nj = neighbor(i, mi)
-                mi = mi + 2
-
                 dist_x = tmp_x - x_loc(j)
                 dist_y = tmp_y - y_loc(j)
                 dist_z = tmp_z - z_loc(j)
@@ -667,8 +665,8 @@ contains
                 
                 ! ULJ compute | factor two is due to carbon carbon iteractions
                 tmp_U = (potential_12 - 2.0_pr * potential_6) + delta_U
-                U_LJ = U_LJ + (tmp_U * P5) 
-                
+                U_LJ_loc = U_LJ_loc + (tmp_U * P5) 
+
                 ! Gradient compute
                 gradient = potential_12 - potential_6 
                 gradient = epsilon_forces * gradient * inv_rij2
@@ -676,46 +674,58 @@ contains
                 gradient = gradient * P5
                 
                 ! Take into account the P5 correction term
-                grad_x = gradient * dist_x + (P_deriv * (dist_x * 1.0_pr / r_ij)) * tmp_U
-                grad_y = gradient * dist_y + (P_deriv * (dist_y * 1.0_pr / r_ij)) * tmp_U
-                grad_z = gradient * dist_z + (P_deriv * (dist_z * 1.0_pr / r_ij)) * tmp_U
+                grad_x = gradient * dist_x + (P_deriv * (dist_x / r_ij)) * tmp_U
+                grad_y = gradient * dist_y + (P_deriv * (dist_y / r_ij)) * tmp_U
+                grad_z = gradient * dist_z + (P_deriv * (dist_z / r_ij)) * tmp_U
                 
                 ! This is storing fx(i) and fx(j)
-                tmp_fx = tmp_fx + grad_x;   fx_loc(nj, tid) = fx_loc(nj, tid) + grad_x
-                tmp_fy = tmp_fy + grad_y;   fy_loc(nj, tid) = fy_loc(nj, tid) + grad_y
-                tmp_fz = tmp_fz + grad_z;   fz_loc(nj, tid) = fz_loc(nj, tid) + grad_z
+                tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x   
+                tmp_fy = tmp_fy + grad_y;   fy_loc(j) = grad_y  
+                tmp_fz = tmp_fz + grad_z;   fz_loc(j) = grad_z 
+            end do
+
+            ! Store contiguous forces to non contiguous forces arrays in order to 
+            ! vectorize above loops, effectively stores fx(j) in the right place
+            mi = 1
+            do j=1, ni
+                nj  = neighbor(i, mi); mi = mi + 2
+                fx(nj, tid) = fx(nj, tid) + fx_loc(j)
+                fy(nj, tid) = fy(nj, tid) + fy_loc(j)
+                fz(nj, tid) = fz(nj, tid) + fz_loc(j)
             end do
             
             ! stores of forces
             forces%x(i) = tmp_fx
             forces%y(i) = tmp_fy
             forces%z(i) = tmp_fz
+
+            U_LJ = U_LJ + U_LJ_loc
         end do
         !$omp end do
 
         ! Store thre reciprocal forces here to avoid race condition
-        !$omp do nowait 
+        !$omp do
         do i=1, N_particles
             tmp_fx = 0.0_pr; tmp_fy = 0.0_pr; tmp_fz = 0.0_pr
             do j=1, n_threads
-                tmp_fx = tmp_fx + fx_loc(i,j)
-                tmp_fy = tmp_fy + fy_loc(i,j)
-                tmp_fz = tmp_fz + fz_loc(i,j)
+                tmp_fx = tmp_fx + fx(i,j)
+                tmp_fy = tmp_fy + fy(i,j)
+                tmp_fz = tmp_fz + fz(i,j)
             end do
             forces%x(i) = forces%x(i) - tmp_fx
             forces%y(i) = forces%y(i) - tmp_fy
             forces%z(i) = forces%z(i) - tmp_fz
         end do
-        !$omp end do
-
-        !$omp end parallel
-         
+        !$omp end do 
+        
+        !$omp end parallel  
         ! compute final LJ term for the current iteration
+        ! times 2 due to only considering the part from i to j 
         U_LJ = LJ_const * U_LJ
          
-        deallocate(fx_loc)
-        deallocate(fy_loc)
-        deallocate(fz_loc)
+        deallocate(fx)
+        deallocate(fy)
+        deallocate(fz)
     end subroutine lennard_jones_sorted
    
     !> @brief Advance one step of the velocity verlet algorithm
