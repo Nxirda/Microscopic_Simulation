@@ -1,4 +1,4 @@
-[![Standard](https://img.shields.io/badge/standard-Fortran%202018-blue.svg?logo=fortran)]
+![Standard](https://img.shields.io/badge/standard-Fortran%202018-blue.svg?logo=fortran)
 [![License](https://img.shields.io/badge/license-GPL-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 
