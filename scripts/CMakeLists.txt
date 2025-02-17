@@ -6,8 +6,9 @@ add_custom_target(plot
     COMMENT "Generating plots using Gnuplot"
 )
 
+set(PDB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/../files/result.pdb)
 add_custom_target(vmd
-    COMMAND vmd -e ${CMAKE_CURRENT_SOURCE_DIR}/visualize.tcl ${CMAKE_CURRENT_SOURCE_DIR}/../files/result.pdb
-    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-    #COMMENT "Running VMD visualization"
+    COMMAND vmd -e ${CMAKE_CURRENT_SOURCE_DIR}/visualize.tcl ${PDB_PATH}
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Running VMD visualization"
 )

@@ -1,3 +1,7 @@
+[![Standard](https://img.shields.io/badge/standard-Fortran%202018-blue.svg?logo=fortran)]
+[![License](https://img.shields.io/badge/license-GPL-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+
+
 # This code goal is to develop a simple microscopic simulation based on the Lennard-Jones potential
 
 ---
@@ -16,6 +20,11 @@ In order to enable optimizations :
 $ cmake -S . -B Build -G Ninja -DCMAKE_BUILD_TYPE=Release
 $ cd Build
 $ ninja
+```
+
+To run the default configuration
+```shell
+$ ninja run
 ```
 
 Other usefull targets are :
