@@ -12,8 +12,11 @@ module Simulation_Settings
     integer :: N_df                 ! Numbers of degree of freedom (in periodic)
     
     ! Potential energy error on 1 molecule 
-    real(pr) :: rho 
+    real(pr) :: rho
     real(pr) :: delta_U
+
+    private
+    public :: N_particles, init_particles, destroy_particles, simulation_iterations
 
 contains
    
@@ -90,20 +93,20 @@ contains
     !>
     subroutine kinetic_recalibration(momentum)
         type(Soa_Vec3), intent(inout) :: momentum
-        real(pr) :: RAPPORT
-        real(pr) :: U_K, T !U_K : Kinetic energy, T : temperature 
+        real(pr) :: scale_factor
+        real(pr) :: U_K, T !U_K : Kinetic energy, T : temperature
         integer :: i
         call kinetic(momentum, U_K, T)
-        
-        ! Rapport is computed so the angular momentum corresponds to T0
-        RAPPORT = N_df * CONSTANT_R * T0/U_K
-        RAPPORT = sqrt(RAPPORT)
+
+        ! Scale factor computed so the kinetic energy corresponds to T0
+        scale_factor = N_df * CONSTANT_R * T0/U_K
+        scale_factor = sqrt(scale_factor)
 
         !$omp parallel do
         do i=1, N_particles
-            momentum%x(i) = momentum%x(i) * RAPPORT
-            momentum%y(i) = momentum%y(i) * RAPPORT
-            momentum%z(i) = momentum%z(i) * RAPPORT
+            momentum%x(i) = momentum%x(i) * scale_factor
+            momentum%y(i) = momentum%y(i) * scale_factor
+            momentum%z(i) = momentum%z(i) * scale_factor
         end do
         !$omp end parallel do
 
@@ -240,29 +243,29 @@ contains
         total_p = sum_px + sum_py + sum_pz
         total_U = U_LJ + U_K
         
-        print *, "============================================================="
-        print *, "                  SIMULATION RESULTS                         "
-        print *, "============================================================="
-        print *, "Number of particles           "   , N_particles
-        print *, "Number of freedom degrees     "   , N_df
-        print *, "Density of the system         "   , rho
-        print *, "Potential energy error        "   , delta_U
-        print *
-        print *, "Sum of the forces on x axis   "   , sum_fx
-        print *, "Sum of the forces on y axis   "   , sum_fy
-        print *, "Sum of the forces on z axis   "   , sum_fz
-        print *, "Total sum of the forces       "   , total_f
-        print *, "Lennard Jones energy          "   , U_LJ
-        print * 
-        print *, "Kinetic energy sum on x axis  "   , sum_px
-        print *, "Kinetic energy sum on y axis  "   , sum_py
-        print *, "Kinetic energy sum on z axis  "   , sum_pz
-        print *, "Total sum of the kinetic      "   , total_p
-        print *, "Kinetic energy                "   , U_K
-        print *
-        print *, "Sum of the energies           "   , total_U 
-        print *, "System temperature            "   , T
-        print *, "============================================================="
+        write(stdout, '("=============================================================")')
+        write(stdout, '("                  SIMULATION RESULTS                         ")')
+        write(stdout, '("=============================================================")')
+        write(stdout, '(A, I10)') "Number of particles           ", N_particles
+        write(stdout, '(A, I10)') "Number of freedom degrees     ", N_df
+        write(stdout, '(A, G0.10)') "Density of the system         ", rho
+        write(stdout, '(A, G0.10)') "Potential energy error        ", delta_U
+        write(stdout, '()')
+        write(stdout, '(A, G0.10)') "Sum of the forces on x axis   ", sum_fx
+        write(stdout, '(A, G0.10)') "Sum of the forces on y axis   ", sum_fy
+        write(stdout, '(A, G0.10)') "Sum of the forces on z axis   ", sum_fz
+        write(stdout, '(A, G0.10)') "Total sum of the forces       ", total_f
+        write(stdout, '(A, G0.10)') "Lennard Jones energy          ", U_LJ
+        write(stdout, '()')
+        write(stdout, '(A, G0.10)') "Kinetic energy sum on x axis  ", sum_px
+        write(stdout, '(A, G0.10)') "Kinetic energy sum on y axis  ", sum_py
+        write(stdout, '(A, G0.10)') "Kinetic energy sum on z axis  ", sum_pz
+        write(stdout, '(A, G0.10)') "Total sum of the kinetic      ", total_p
+        write(stdout, '(A, G0.10)') "Kinetic energy                ", U_K
+        write(stdout, '()')
+        write(stdout, '(A, G0.10)') "Sum of the energies           ", total_U
+        write(stdout, '(A, G0.10)') "System temperature            ", T
+        write(stdout, '("=============================================================")')
     end subroutine print_results
 
 !==============================================================================!
@@ -335,11 +338,11 @@ contains
     !> and differentiable even after applying the cut off radius
     !>
     !> @param[in] x The value on which to apply the sigmoid correction
-    !> @param[inout] P, P_deriv Reals that represents the sigmoid correction for a given distance
-    !> 
-    subroutine P5_correction(r, P, P_deriv) 
+    !> @param[out] P, P_deriv Reals that represents the sigmoid correction for a given distance
+    !>
+    pure subroutine P5_correction(r, P, P_deriv)
         real(pr), intent(in) :: r
-        real(pr), intent(inout) :: P, P_deriv
+        real(pr), intent(out) :: P, P_deriv
         real(pr) :: r_1, r_2, r_3, r_4, r_5
         
         r_1 = (r - r_min) * inv_max_min
@@ -405,8 +408,8 @@ contains
         n_max_density = int(density * 4.0_pr * pi * (r_max ** 3)) * 2
 
         if(n_max_density < 1) then
-            print *, "No particles in cut off radius"
-            stop 1
+            write(stderr, '("Error: No particles in cut off radius")')
+            error stop 1
         end if
 
         if(allocated(neighbor) .eqv. .false.) then
@@ -451,7 +454,7 @@ contains
             end do
             limit_idx(i) = lim
             nb_elems(i)  = ni ! Save actual number of neighbor for particle i
-            call quick_sort_verlet_lists(dist_sq, neighbor(i, 1:2*ni), 1, ni)
+            call quick_sort_verlet_lists(dist_sq(1:ni), neighbor(i, 1:2*ni), 1, ni)
         end do
         !$omp end parallel do 
 
@@ -467,9 +470,9 @@ contains
     !> @param[inout] distances of the consider point to each of it's neighbors as an array
     !> @param[inout] neighbor A 1D array that contains the neighbors inside the cut off radius of the current point
     !>
-    recursive subroutine quick_sort_verlet_lists(distances, neighbor, first, last) 
+    recursive subroutine quick_sort_verlet_lists(distances, neighbor, first, last)
         integer, intent(in) :: first,last
-        real(pr), dimension(last), intent(inout) :: distances
+        real(pr), dimension(:), intent(inout) :: distances
         integer, dimension(:), intent(inout)  :: neighbor
         real(pr) :: tmp, x
         integer :: i, j, neigh_i, neigh_j, tmp_neigh
@@ -549,12 +552,16 @@ contains
         integer :: i, j, ni, nj, mi, i_sym, lim_i
         real(pr) :: r_ij, r_ij2, inv_rij2, P5, P_deriv ! Squared distance
 
+        ! grad_* hold the x/y/z components of the pair-potential gradient
+        ! dU/dx_ij : the `forces` arrays therefore store grad(U) = -F
         real(pr) :: tmp_x,  tmp_y,  tmp_z, tmp_fx, tmp_fy, tmp_fz,      &
                     dist_x, dist_y, dist_z, grad_x, grad_y, grad_z,     &
                     U_LJ_loc
 
-        real(pr) :: tmp_U, gradient         
-        real(pr) :: potential_12, potential_6, potential_2  
+        real(pr) :: tmp_U
+        ! Scalar part of the pair-potential gradient: grad_x = grad_scalar * dist_x
+        real(pr) :: grad_scalar
+        real(pr) :: potential_12, potential_6, potential_2
         
         ! size of x_loc is then the max_neighbor we got previously
         ! ie neighbor dim / 2 to take the space for sym images into
@@ -577,7 +584,7 @@ contains
         !$omp parallel private(x_loc, y_loc, z_loc, fx_loc, fy_loc, fz_loc)     &
         !$omp private(ni, lim_i, mi, j, nj, i_sym, tid, U_LJ_loc)               &  
         !$omp private(tmp_fx, tmp_fy, tmp_fz, tmp_x, tmp_y, tmp_z)              &
-        !$omp private(grad_x, grad_y, grad_z, gradient, P5, P_deriv)            &
+        !$omp private(grad_x, grad_y, grad_z, grad_scalar, P5, P_deriv)         &
         !$omp private(r_ij, potential_2, potential_6,  potential_12)            &
         !$omp private(dist_x, dist_y, dist_z, r_ij2, inv_rij2, tmp_U)
 
@@ -630,12 +637,12 @@ contains
                 U_LJ_loc = U_LJ_loc + ((potential_12 - 2.0_pr * potential_6) + delta_U) 
                 
                 ! Gradient compute
-                gradient = potential_12 - potential_6
-                gradient = epsilon_forces * gradient * inv_rij2
+                grad_scalar = potential_12 - potential_6
+                grad_scalar = epsilon_forces * grad_scalar * inv_rij2
             
-                grad_x = gradient * dist_x
-                grad_y = gradient * dist_y
-                grad_z = gradient * dist_z
+                grad_x = grad_scalar * dist_x
+                grad_y = grad_scalar * dist_y
+                grad_z = grad_scalar * dist_z
                 
                 ! This is storing fx(i) and fx(j)
                 tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x  
@@ -669,15 +676,15 @@ contains
                 U_LJ_loc = U_LJ_loc + (tmp_U * P5) 
 
                 ! Gradient compute
-                gradient = potential_12 - potential_6 
-                gradient = epsilon_forces * gradient * inv_rij2
+                grad_scalar = potential_12 - potential_6 
+                grad_scalar = epsilon_forces * grad_scalar * inv_rij2
                 ! New part of the derivative 
-                gradient = gradient * P5
+                grad_scalar = grad_scalar * P5
                 
                 ! Take into account the P5 correction term
-                grad_x = gradient * dist_x + (P_deriv * (dist_x / r_ij)) * tmp_U
-                grad_y = gradient * dist_y + (P_deriv * (dist_y / r_ij)) * tmp_U
-                grad_z = gradient * dist_z + (P_deriv * (dist_z / r_ij)) * tmp_U
+                grad_x = grad_scalar * dist_x + (P_deriv * (dist_x / r_ij)) * tmp_U
+                grad_y = grad_scalar * dist_y + (P_deriv * (dist_y / r_ij)) * tmp_U
+                grad_z = grad_scalar * dist_z + (P_deriv * (dist_z / r_ij)) * tmp_U
                 
                 ! This is storing fx(i) and fx(j)
                 tmp_fx = tmp_fx + grad_x;   fx_loc(j) = grad_x   
@@ -819,13 +826,13 @@ contains
             call kinetic(momentum, U_K, T)
             
             ! Recalibration step
-            if(modulo(steps, m_steps) == 0) then
+            if(mod(steps, m_steps) == 0) then
                 call Berendsen_Thermostat(momentum)
                 call fix_coordinates(positions)
                 call build_verlet_lists(positions, neighbor, nb_elems, limit_idx)
             end if
            
-            if(modulo(steps, output_frequency) == 0) then 
+            if(mod(steps, output_frequency) == 0) then
                 call output_pdb(positions%size, Lx, Ly, Lz, steps, &
                                 positions%x, positions%y, positions%z)
 
@@ -848,10 +855,14 @@ program Simulation
     use CL_Parser
     use IO_Handler
     use Simulation_Settings
+    use Utils, only: pr, stdout
+    use Vec3, only: Soa_Vec3
 
     implicit none
          
-    integer :: t_1, t_2, t_elapsed
+    integer :: t_1, t_2, t_elapsed, count_rate
+    real(pr) :: elapsed
+    ! `forces` holds grad(U) = -F for each particle
     type(Soa_Vec3) :: positions, forces, momentums
     
     call parse_cl
@@ -865,14 +876,19 @@ program Simulation
         call print_infos(N_particles, input_file, pdb_file, csv_file)
     end if
 
-    call system_clock(count=t_1)
+    call system_clock(count=t_1, count_rate=count_rate)
     call simulation_iterations(positions, forces, momentums, simulation_steps, &
                                recalibration_steps, output_frequency)
     call system_clock(count=t_2)
     t_elapsed = t_2 - t_1
-    
-    print *, t_elapsed, 'microseconds for sequential version'
-    print *
+
+    if (count_rate > 0) then
+        elapsed = real(t_elapsed, pr) / real(count_rate, pr)
+        write(stdout, '(F8.3, " seconds for the simulation")') elapsed
+    else
+        write(stdout, '(I0, " clock ticks for the simulation")') t_elapsed
+    end if
+    write(stdout, '()')
     
     call destroy_particles(positions, forces, momentums)
     call close_pdb_output

@@ -10,6 +10,11 @@ module CL_Parser
     integer :: nb_particles, simulation_steps, recalibration_steps, output_frequency
     logical :: verbose 
 
+    private
+    public :: input_file, pdb_file, csv_file,                     &
+              nb_particles, simulation_steps, recalibration_steps, &
+              output_frequency, verbose, parse_cl, print_helper
+
 contains
 
     !> @brief Print the helper in the command line 
@@ -25,12 +30,12 @@ contains
         write(stderr, '("-cf, --csv_file  <filename>    | Sets the output csv file")')
         write(stderr, *)
         write(stderr, '("Simulation Parameters :")')
-        write(stderr, '("-n, --nb_particles        <int>| Numbers of particles to use in the simulation         (default :  1k)")')
-        write(stderr, '("-s, --simulation_steps    <int>| Number of simulation steps to run                     (default : 300)")')
-        write(stderr, '("-r, --recalibration_steps <int>| Number of steps between two recalibration application (default :   5)")')
-        write(stderr, '("-f, --output_frequency    <int>| How many time steps between two outputs in pdb file   (default :   1)")')
+        write(stderr, '("-n, --nb_particles        <int>| Numbers of particles to use in the simulation (default : all in file)")')
+        write(stderr, '("-s, --simulation_steps    <int>| Number of simulation steps to run             (default : 300)")')
+        write(stderr, '("-r, --recalibration_steps <int>| Number of steps between two recalibration steps (default : 20)")')
+        write(stderr, '("-f, --output_frequency    <int>| Number of time steps between two outputs      (default : 10)")')
         write(stderr, *)
-        stop 
+        stop 0
     end subroutine print_helper
 
     !> @brief parses the command line 
@@ -118,7 +123,7 @@ contains
             !=================================================================== 
             else
                 write(stderr, '("Error: Unkown flag : ", a, ", aborting")') cmd
-                stop 1
+                error stop 1
             end if
         end do
     end subroutine parse_cl
