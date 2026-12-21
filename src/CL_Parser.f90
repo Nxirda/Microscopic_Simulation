@@ -88,37 +88,40 @@ contains
             !===================================================================
             else if ((cmd == "-i") .OR. (cmd == "--input_file")) then
                 call get_command_argument(i, arg)
+                call check_argument_exists(cmd, arg)
                 input_file = trim(arg)
                 i = i+1
             !===================================================================
             else if ((cmd == "-pf") .OR. (cmd == "--pdb_file")) then
                 call get_command_argument(i, arg)
+                call check_argument_exists(cmd, arg)
                 pdb_file = trim(arg)
                 i = i+1
             !===================================================================
             else if ((cmd == "-cf") .OR. (cmd == "--csv_file")) then
                 call get_command_argument(i, arg)
+                call check_argument_exists(cmd, arg)
                 csv_file = trim(arg)
                 i = i+1
             !===================================================================
             else if ((cmd == "-n") .OR. (cmd == "--nb_particles")) then
                 call get_command_argument(i, arg)
-                read(arg, *) nb_particles
+                call parse_int_argument(cmd, arg, nb_particles, 1)
                 i = i+1
             !===================================================================
             else if((cmd == "-s") .OR. (cmd == "--simulation_steps")) then
                 call get_command_argument(i, arg)
-                read(arg, *) simulation_steps
+                call parse_int_argument(cmd, arg, simulation_steps, 1)
                 i = i+1
             !===================================================================
             else if((cmd == "-f") .OR. (cmd == "--output_frequency")) then
                 call get_command_argument(i, arg)
-                read(arg, *) output_frequency
+                call parse_int_argument(cmd, arg, output_frequency, 1)
                 i = i+1
             !===================================================================
             else if((cmd == "-r") .OR. (cmd == "--recalibration_steps")) then
                 call get_command_argument(i, arg)
-                read(arg, *) recalibration_steps
+                call parse_int_argument(cmd, arg, recalibration_steps, 1)
                 i = i+1
             !=================================================================== 
             else
@@ -127,5 +130,52 @@ contains
             end if
         end do
     end subroutine parse_cl
+
+    !> @brief Rejects flags that are not followed by a value
+    !>
+    !> @param[in] flag The flag as typed, used in the error message
+    !> @param[in] arg  The raw argument; an empty string means a missing value
+    !>
+    subroutine check_argument_exists(flag, arg)
+        character(len=*), intent(in) :: flag, arg
+
+        if (len_trim(arg) == 0) then
+            write(stderr, '("Error: missing argument for flag ", a)') trim(flag)
+            error stop 1
+        end if
+    end subroutine check_argument_exists
+
+    !> @brief Parses and range-checks an integer command-line argument
+    !>
+    !> Stops with a clear message when the value is absent, not an integer,
+    !> or below the allowed minimum.
+    !>
+    !> @param[in] flag      The flag as typed, used in error messages
+    !> @param[in] arg       The raw argument string
+    !> @param[out] value    The parsed integer
+    !> @param[in] min_value Smallest accepted value
+    !>
+    subroutine parse_int_argument(flag, arg, value, min_value)
+        character(len=*), intent(in) :: flag, arg
+        integer, intent(out) :: value
+        integer, intent(in) :: min_value
+
+        integer :: io_stat
+
+        call check_argument_exists(flag, arg)
+
+        read(arg, *, iostat=io_stat) value
+        if (io_stat /= 0) then
+            write(stderr, '("Error: invalid integer for flag ", a, ": ", a)') &
+                   trim(flag), '"' // trim(arg) // '"'
+            error stop 1
+        end if
+
+        if (value < min_value) then
+            write(stderr, '("Error: flag ", a, " must be >= ", i0, " (got ", i0, ")")') &
+                   trim(flag), min_value, value
+            error stop 1
+        end if
+    end subroutine parse_int_argument
 
 end module CL_Parser

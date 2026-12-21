@@ -49,6 +49,11 @@ contains
         call init_input_file(filename)
         N_particles_global = count_lines(filename) -1 ! -1 because of header 
 
+        if (N_particles_global < 1) then
+            write(stderr, '("Error: input file ", a, " contains no particle records")') trim(filename)
+            error stop 1
+        end if
+
         if (N_particles > N_particles_global)  then
             write(stderr, '("Error: Invalid number of particles specified, reset to max particles available : ", i10, "")') &
                 N_particles_global

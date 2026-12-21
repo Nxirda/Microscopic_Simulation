@@ -1,5 +1,7 @@
 module IO_Handler
     use Utils
+    use Constants, only: Lx, Ly, Lz
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     implicit none
     
     ! Default values
@@ -66,20 +68,35 @@ contains
         end do
     end function count_lines
 
-    !> @brief Reads and parse a .xyz into simulation structure for paticles
+    !> @brief Reads and parses a .xyz file into particle positions
+    !>
+    !> Expected layout (see README):
+    !>   - line 1      : header; validated as a particle count if it is a
+    !>                   bare integer, otherwise ignored ("0 1" is decorative)
+    !>   - lines 2..   : `<type> x y z` records, the type column is ignored
+    !>
+    !> Malformed input stops the program with a message naming the offending
+    !> line or particle: bad records, non-finite coordinates, a header count
+    !> inconsistent with the file, and duplicate positions (README forbids two
+    !> particles at the same place).
     !>
     !> @param[in] filename A string that represents the path to the .xyz file
-    !> @param[in] size An integer that represents the number of particles to read
+    !> @param[in] size     The number of particles to read (first <size> records)
     !> @param[inout] x,y,z 1D arrays that will contain the position of the particles after parsing
     !>
     subroutine parse_file(filename, size, x, y, z)
         integer, intent(in) :: size
         character(len=*), intent(in) :: filename
         real(pr), dimension(size), intent(inout) :: x, y, z
-        
-        integer :: type
+
+        integer :: type_id
         real(pr) :: t1, t2, t3
         integer :: fd, i, io_stat ! File infos related
+        integer :: line_no        ! Current file line, 1-based
+        integer :: declared_count ! Particle count declared in the header, if any
+        integer :: file_records   ! Number of particle records actually in the file
+        logical :: header_is_count
+        character(len=255) :: header_line
 
         inquire (file=filename, iostat=io_stat)
         if (io_stat /= 0) then
@@ -93,25 +110,153 @@ contains
             error stop 1
         end if
 
-        ! Skip metadata
-        read(fd, *, iostat=io_stat)
-        if(io_stat /= 0) then
-            write(stderr, '("Error: file ", a, " did not contain metadata header")') trim(filename)
+        ! Header line (line 1)
+        read(fd, '(A)', iostat=io_stat) header_line
+        if (io_stat /= 0) then
+            write(stderr, '("Error: file ", a, " is empty (missing header line)")') trim(filename)
             error stop 1
+        end if
+        line_no = 1
+
+        ! If the header is a bare integer particle count, it must agree with
+        ! the number of particles requested and with the file itself.
+        call header_declares_count(header_line, declared_count, header_is_count)
+        if (header_is_count) then
+            file_records = count_lines(filename) - 1
+            if (declared_count < size) then
+                write(stderr, '("Error: header of ", a, " declares ", i0, " particles but ", i0, &
+                               & " were requested")') trim(filename), declared_count, size
+                error stop 1
+            else if (declared_count /= file_records) then
+                write(stderr, '("Error: header of ", a, " declares ", i0, " particles but the file ", &
+                               & "contains ", i0, " records")') trim(filename), declared_count, file_records
+                error stop 1
+            end if
         end if
 
         ! Parse actual content of the file
         do i=1, size
-            read(fd, *, iostat=io_stat) type, t1, t2, t3
-            if(io_stat /= 0) then
-                 write(stderr, '("Error: Reading file", a, "")') trim(filename)
+            line_no = line_no + 1
+            read(fd, *, iostat=io_stat) type_id, t1, t2, t3
+            if (io_stat /= 0) then
+                if (io_stat < 0) then
+                    write(stderr, '("Error: file ", a, " ended at line ", i0, " (expected ", i0, &
+                                   & " particles)")') trim(filename), line_no, size
+                else
+                    write(stderr, '("Error: malformed line ", i0, " in ", a, &
+                                   & " (expected: <type> x y z)")') line_no, trim(filename)
+                end if
+                error stop 1
+            end if
+
+            if (.not. ieee_is_finite(t1) .or. .not. ieee_is_finite(t2) .or. &
+                .not. ieee_is_finite(t3)) then
+                write(stderr, '("Error: non-finite coordinate at line ", i0, " of ", a)') &
+                       line_no, trim(filename)
                 error stop 1
             end if
 
             x(i) = t1; y(i) = t2; z(i) = t3
-        end do 
+        end do
         close(fd)
+
+        call check_duplicate_particles(size, x, y, z)
+        call warn_particles_out_of_box(size, x, y, z)
     end subroutine parse_file
+
+    !> @brief Tells whether a header line is a bare integer particle count
+    !>
+    !> xyz headers are either a particle count ("864") or a free-form comment
+    !> (here the placeholder "0 1"). Only the bare-count form is validated:
+    !> exactly one integer token and nothing else.
+    !>
+    !> @param[in] line     The header line content
+    !> @param[out] count   The declared particle count if the header is a bare count
+    !> @param[out] is_count True if the header is a bare integer count
+    !>
+    subroutine header_declares_count(line, count, is_count)
+        character(len=*), intent(in) :: line
+        integer, intent(out) :: count
+        logical, intent(out) :: is_count
+
+        integer :: io_stat, dummy
+
+        is_count = .false.
+        if (len_trim(line) == 0) return
+
+        read(line, *, iostat=io_stat) count
+        if (io_stat /= 0) return           ! not even a single integer
+
+        read(line, *, iostat=io_stat) count, dummy
+        if (io_stat == 0) return           ! a second token exists -> not a bare count
+
+        is_count = .true.
+    end subroutine header_declares_count
+
+    !> @brief Rejects two particles occupying the same position (README)
+    !>
+    !> It is physically wrong to have two particles at the same place.
+    !> O(N^2) pairwise scan, one-time cost at startup; acceptable for the
+    !> input sizes this program targets.
+    !>
+    !> @param[in] n Number of particles
+    !> @param[in] x,y,z Position component arrays
+    !>
+    subroutine check_duplicate_particles(n, x, y, z)
+        integer, intent(in) :: n
+        real(pr), dimension(n), intent(in) :: x, y, z
+
+        real(pr), parameter :: tol = 1.0e-10_pr
+        integer :: i, j
+        real(pr) :: dx, dy, dz
+
+        do i = 1, n
+            do j = i + 1, n
+                dx = x(i) - x(j)
+                dy = y(i) - y(j)
+                dz = z(i) - z(j)
+                if (dx*dx + dy*dy + dz*dz <= tol*tol) then
+                    write(stderr, '("Error: particles ", i0, " and ", i0, &
+                                   & " occupy the same position (within ", g0.1, ")")') i, j, tol
+                    error stop 1
+                end if
+            end do
+        end do
+    end subroutine check_duplicate_particles
+
+    !> @brief Warns when initial positions lie outside the periodic box
+    !>
+    !> The periodic box spans [-L/2, L/2) on every axis. Positions outside are
+    !> folded back by fix_coordinates at the first recalibration step, so this
+    !> is informational, not fatal.
+    !>
+    !> @param[in] n Number of particles
+    !> @param[in] x,y,z Position component arrays
+    !>
+    subroutine warn_particles_out_of_box(n, x, y, z)
+        integer, intent(in) :: n
+        real(pr), dimension(n), intent(in) :: x, y, z
+
+        real(pr), parameter :: half_Lx = Lx/2.0_pr, half_Ly = Ly/2.0_pr, half_Lz = Lz/2.0_pr
+        integer :: i, n_out, n_listed
+
+        n_out = 0
+        n_listed = 0
+        do i = 1, n
+            if (abs(x(i)) > half_Lx .or. abs(y(i)) > half_Ly .or. abs(z(i)) > half_Lz) then
+                n_out = n_out + 1
+                if (n_listed < 5) then
+                    write(stderr, '("  particle ", i0, " at (", g0.4, ", ", g0.4, ", ", g0.4, ")")') &
+                           i, x(i), y(i), z(i)
+                    n_listed = n_listed + 1
+                end if
+            end if
+        end do
+        if (n_out > 0) then
+            write(stderr, '("Warning: ", i0, " particle(s) start outside the periodic box [-L/2, L/2)")') n_out
+            write(stderr, '("         these positions are folded back at the first recalibration step")')
+        end if
+    end subroutine warn_particles_out_of_box
 
     ! @brief Opens a file descriptor to a pdb or creates a new one if none
     !>
