@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install gfortran, cmake and ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran cmake ninja-build
+
+      - name: Configure (${{ matrix.config }})
+        run: cmake -S . -B build-${{ matrix.config }} -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+
+      - name: Build (${{ matrix.config }})
+        run: cmake --build build-${{ matrix.config }}
+
+      - name: Run short physics simulation
+        working-directory: build-${{ matrix.config }}
+        run: ./Simulation.exe -i ../files/particule.xyz -cf result.csv -pf result.pdb -s 300
+
+      - name: Check physics invariants
+        run: python3 scripts/check_physics.py build-${{ matrix.config }}/result.csv
