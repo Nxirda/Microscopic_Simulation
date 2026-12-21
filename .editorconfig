@@ -1,0 +1,18 @@
+# EditorConfig (https://editorconfig.org) — editor conventions for this repo.
+# Keep in sync with fprettify.toml for anything Fortran.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.f90]
+indent_style = space
+indent_size = 4
+max_line_length = 120
+
+[*.{md,txt}]
+trim_trailing_whitespace = false
