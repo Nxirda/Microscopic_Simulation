@@ -59,3 +59,20 @@ if(DOXYGEN_FOUND)
 else ()
     message(STATUS "Doxygen not found on the system, doc target not available")
 endif()
+
+# Optional code formatting with fprettify
+#==============================================================================#
+find_program(FPRETTIFY_EXECUTABLE fprettify)
+if(FPRETTIFY_EXECUTABLE)
+    message(STATUS "fprettify found")
+    file(GLOB FPRETTIFY_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.f90)
+
+    add_custom_target(fmt
+        COMMAND ${FPRETTIFY_EXECUTABLE} --config-search ${FPRETTIFY_SOURCES}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMENT "Formatting Fortran sources with fprettify"
+        VERBATIM
+    )
+else ()
+    message(STATUS "fprettify not found on the system, fmt target not available")
+endif()

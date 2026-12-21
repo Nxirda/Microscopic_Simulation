@@ -1,0 +1,14 @@
+# fprettify configuration (https://github.com/pseewald/fprettify).
+#
+# Read by the optional `fmt` target through `--config-search`, which starts
+# from the current working directory and walks up to find this file. Install
+# fprettify (pip install fprettify) to enable `ninja fmt`.
+#
+# Keep this file in sync with the style conventions in .editorconfig.
+
+[style]
+indent_size = 4
+line_length = 120
+whitespace_inside_construct = true
+case = "keep"
+enable_debug = false
