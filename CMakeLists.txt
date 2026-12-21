@@ -5,6 +5,15 @@ set(CMAKE_COLOR_DIAGNOSTICS ON)
 set(CMAKE_FORTRAN_STANDARD 18)
 set(CMAKE_FORTRAN_STANDARD_REQUIRED ON)
 
+# Default to an optimized build when no build type is given,
+# otherwise a plain `cmake -S . -B Build` yields an unoptimized
+# binary with no warning flags.
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING
+        "Build type: Release, Debug, RelWithDebInfo, MinSizeRel" FORCE)
+    message(STATUS "No CMAKE_BUILD_TYPE specified, defaulting to Release")
+endif()
+
 set(FORTRAN_COMPILER "gfortran")
 
 # Only tested with gfortran
