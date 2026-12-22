@@ -6,7 +6,13 @@ module IO_Handler
     character(len=*), parameter :: default_input_file   = "../files/particule.xyz"
     character(len=*), parameter :: default_pdb_file     = "../files/result.pdb"
     character(len=*), parameter :: default_csv_file     = "../files/result.csv"
-    integer :: pdb_fd, csv_fd, nb_lines
+    integer :: pdb_fd, csv_fd
+
+    private
+    public :: init_input_file, count_lines, parse_file,           &
+              init_output_pdb_file, output_pdb, close_pdb_output, &
+              init_output_csv_file, output_csv, close_csv_output, &
+              print_infos
 
 contains
     !> @brief takes the input file and opens a file descriptor to it
@@ -35,13 +41,13 @@ contains
         inquire (file=filename, iostat=io_stat)
         if (io_stat /= 0) then
             write (stderr, '("Error: Input file ", a, " does not exist")') trim(filename)
-            stop
+            error stop 1
         end if
 
         open(newunit=fd, file=filename, status="old", action="read", iostat=io_stat)
         if(io_stat /= 0) then
             write (stderr, '("Error: Could not open file ", a, " permission denied")') trim(filename)
-            stop
+            error stop 1
          end if
 
         do
@@ -52,7 +58,7 @@ contains
                     exit
                 else
                     write(stderr, '("Error: Reading file ", a, " failed")') trim(filename)
-                    stop
+                    error stop 1
                 end if
             end if
         
@@ -78,20 +84,20 @@ contains
         inquire (file=filename, iostat=io_stat)
         if (io_stat /= 0) then
             write (stderr, '("Error: input file ", a, " does not exist")') trim(filename)
-            stop 1
+            error stop 1
         end if
 
         open(newunit=fd, file=filename, status="old", iostat=io_stat, action="read")
         if (io_stat /= 0) then
             write (stderr, '("Error: Could not open input file ", a, " permission denied")') trim(filename)
-            stop 1
+            error stop 1
         end if
 
         ! Skip metadata
         read(fd, *, iostat=io_stat)
         if(io_stat /= 0) then
             write(stderr, '("Error: file ", a, " did not contain metadata header")') trim(filename)
-            stop 1
+            error stop 1
         end if
 
         ! Parse actual content of the file
@@ -99,7 +105,7 @@ contains
             read(fd, *, iostat=io_stat) type, t1, t2, t3
             if(io_stat /= 0) then
                  write(stderr, '("Error: Reading file", a, "")') trim(filename)
-                stop 1
+                error stop 1
             end if
 
             x(i) = t1; y(i) = t2; z(i) = t3
@@ -133,7 +139,7 @@ contains
              action="write")
          if(io_stat /= 0) then
             write (stderr, '("Error: Could not open output file ", a, " permission denied")') trim(filename)
-            stop 1
+            error stop 1
          end if
         
         pdb_fd = fd
@@ -234,7 +240,7 @@ contains
              action="write")
          if(io_stat /= 0) then
             write (stderr, '("Error: Could not open output file ", a, " permission denied")') trim(filename)
-            stop 1
+            error stop 1
          end if
  
         csv_fd = fd
@@ -287,17 +293,17 @@ contains
 
         write (stdout, '("Microscopic simulation")')
         write (stdout, '("Version : 1.0.0")')
-        write (stdout, *)
+        write(stdout, '()')
         write (stdout, '("Number of particles : ",i10,"")') nb_particles
         write (stdout, '("Input  file : ",a,"")')           trim(input_file)
         write (stdout, '("Output pdb file : ",a,"")')       trim(pdb_file)
         write (stdout, '("Output csv file : ",a,"")')       trim(csv_file)
-        write (stdout, *)
+        write(stdout, '()')
         write (stdout, '("=== Algorithms ===")')
         write (stdout, '("Potential Energy      : Lennard Jones")')
         write (stdout, '("Thermostat correction : Berendsen")')
         write (stdout, '("Time step             : Velocity-Verlet")')
-        write (stdout, *)
+        write(stdout, '()')
     end subroutine print_infos
 
 end module IO_Handler

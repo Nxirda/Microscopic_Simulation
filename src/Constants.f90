@@ -50,7 +50,6 @@ module Constants
 
     ! Cut off radius
     real(pr), parameter :: r_cut        = 10.0_pr
-    real(pr), parameter :: pow_r_cut_2  = r_cut * r_cut
 
     ! Correction term : P5(x), sigmoid applied to keep Lennard Jones
     ! term continuous and differentiable. It is applied only on points

@@ -8,6 +8,8 @@ module Vec3
         real(pr), allocatable, dimension(:) :: y
         real(pr), allocatable, dimension(:) :: z
     end type
+    private
+    public :: Soa_Vec3, create_Soa_Vec3, destroy_Vec3
 
 contains
     !
