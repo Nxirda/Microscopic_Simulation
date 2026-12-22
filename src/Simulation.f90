@@ -59,9 +59,9 @@ contains
 
         N_df = 3 * N_particles -3
  
-        call create_Soa_Vec3(N_particles, r)
-        call create_Soa_Vec3(N_particles, f)
-        call create_Soa_Vec3(N_particles, p)
+        call r%create(N_particles)
+        call f%create(N_particles)
+        call p%create(N_particles)
 
         call parse_file(filename, N_particles, r%x, r%y, r%z)
         call init_kinetic(p)
@@ -79,9 +79,9 @@ contains
     !>
     subroutine destroy_particles(r, f, p)
         type(Soa_Vec3), intent(inout) :: r, f, p
-        call destroy_Vec3(r)
-        call destroy_Vec3(f)
-        call destroy_Vec3(p)
+        call r%destroy()
+        call f%destroy()
+        call p%destroy()
     end subroutine destroy_particles
    
     !> @brief Recalibrates the system momentums and temperature
@@ -183,7 +183,7 @@ contains
         
         ! Assign random angular momentum
         !$omp do
-        do i = 1, momentum%size
+        do i = 1, size(momentum%x)
             call random_number(c); call random_number(s)
             momentum%x(i) = sign(a, b - s)*c
             
@@ -295,7 +295,7 @@ contains
         T   = 0.0_pr
         
         !$omp parallel do reduction(+:U_K) private(px_2, py_2, pz_2)
-        do i=1, momentum%size
+        do i=1, size(momentum%x)
             px_2 = momentum%x(i) * momentum%x(i)
             py_2 = momentum%y(i) * momentum%y(i)
             pz_2 = momentum%z(i) * momentum%z(i)
@@ -833,7 +833,7 @@ contains
             end if
            
             if(mod(steps, output_frequency) == 0) then
-                call output_pdb(positions%size, Lx, Ly, Lz, steps, &
+                call output_pdb(size(positions%x), Lx, Ly, Lz, steps, &
                                 positions%x, positions%y, positions%z)
 
                 call output_csv(steps, forces%x, forces%y, forces%z, &
