@@ -2,8 +2,6 @@ cmake_minimum_required(VERSION 3.16)
 project(Molecular_Simulation LANGUAGES Fortran DESCRIPTION "3D molecules interaction simulation")
 
 set(CMAKE_COLOR_DIAGNOSTICS ON)
-set(CMAKE_FORTRAN_STANDARD 18)
-set(CMAKE_FORTRAN_STANDARD_REQUIRED ON)
 
 # Default to an optimized build when no build type is given,
 # otherwise a plain `cmake -S . -B Build` yields an unoptimized
@@ -19,6 +17,8 @@ set(FORTRAN_COMPILER "gfortran")
 # Only tested with gfortran
 if (FORTRAN_COMPILER STREQUAL "gfortran")
     set(CMAKE_Fortran_COMPILER "gfortran")
+    # CMake has no Fortran standard setting, so pass the flag directly
+    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -std=f2018")
     set(CMAKE_Fortran_FLAGS_RELEASE "-g -O3 -march=native")
     set(CMAKE_Fortran_FLAGS_DEBUG "-O0 -g3 -Wall -Wextra -Wpedantic -Wconversion")
     set(CMAKE_Fortran_LINK_FLAGS_RELEASE "-flto")
