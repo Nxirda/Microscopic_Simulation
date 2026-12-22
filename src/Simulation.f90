@@ -16,7 +16,7 @@ module Simulation_Settings
     real(pr) :: delta_U
 
     private
-    public :: N_particles, init_particles, destroy_particles, simulation_iterations
+    public :: N_particles, init_particles, simulation_iterations
 
 contains
    
@@ -73,22 +73,6 @@ contains
         call energy_error
     end subroutine init_particles
     
-    !> @brief Deallocate and destroy the simulation system.
-    !> 
-    !> Takes the allocated struct and ensure they are correctly 
-    !> destroyed at the end of the program if it has been called 
-    !>
-    !> @param[inout] r The structure that holds the positions (an SoA_Vec3)
-    !> @param[inout] f The structure that holds the forces (an SoA_Vec3)
-    !> @param[inout] p The structure that holds the kinetic momentums (an SoA_Vec3) 
-    !>
-    subroutine destroy_particles(r, f, p)
-        type(Soa_Vec3), intent(inout) :: r, f, p
-        call r%destroy()
-        call f%destroy()
-        call p%destroy()
-    end subroutine destroy_particles
-   
     !> @brief Recalibrates the system momentums and temperature
     !> 
     !> Takes the momentums struct and recalibrates them 
@@ -887,7 +871,6 @@ program Simulation
     end if
     write(stdout, '()')
     
-    call destroy_particles(positions, forces, momentums)
     call close_pdb_output
     call close_csv_output
 end program Simulation

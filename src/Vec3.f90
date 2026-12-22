@@ -10,14 +10,14 @@ module Vec3
     !> Holds one component array per axis. The number of elements is
     !> derived from the arrays themselves (no redundant size field).
     !>
-    !> @note Data layout: x(:), y(:), z(:) are allocated together by %create.
+    !> @note Data layout: x(:), y(:), z(:) are allocated together by %create
+    !>       and freed automatically by Fortran, so there is no destroy procedure.
     type :: Soa_Vec3
         real(pr), allocatable, dimension(:) :: x
         real(pr), allocatable, dimension(:) :: y
         real(pr), allocatable, dimension(:) :: z
     contains
         procedure :: create
-        procedure :: destroy
     end type
 
 contains
@@ -34,14 +34,5 @@ contains
         allocate(self%y(n))
         allocate(self%z(n))
     end subroutine create
-
-    !> @brief Frees the allocated component arrays.
-    !>
-    subroutine destroy(self)
-        class(Soa_Vec3), intent(inout) :: self
-        if (allocated(self%x)) deallocate(self%x)
-        if (allocated(self%y)) deallocate(self%y)
-        if (allocated(self%z)) deallocate(self%z)
-    end subroutine destroy
 
 end module Vec3
