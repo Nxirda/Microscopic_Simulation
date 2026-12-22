@@ -47,7 +47,8 @@ contains
         N_particles_global = count_lines(filename) -1 ! -1 because of header 
 
         if (N_particles > N_particles_global)  then
-            write(stderr, '("Error: Invalid number of particles specified, reset to max particles available : ", i10, "")') N_particles_global
+            write(stderr, '("Error: Invalid number of particles specified, reset to max particles available : ", i10, "")') &
+                N_particles_global
             N_particles = N_particles_global
         else if (N_particles < 0) then ! Handle parser base value
             N_particles = N_particles_global
