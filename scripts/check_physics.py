@@ -4,7 +4,7 @@
 Usage: check_physics.py <result.csv>
 Exits non-zero with a message on the first violated invariant.
 
-Runs are intentionally non-reproducible (per-thread RNG seeding), so the
+Runs are non-reproducible (random initial momenta), so the
 checker is invariant-based rather than value-exact. Invariants observed on
 healthy runs with T0 = 300 K:
   - header matches exactly, steps strictly increasing from 0

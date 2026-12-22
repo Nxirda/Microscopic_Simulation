@@ -176,15 +176,9 @@ contains
         integer :: i
         real(pr) :: c, s
         
-        ! Random number generator seed
-        integer, allocatable :: seed(:)
-        integer :: n_seed
-  
-        !$omp parallel private(seed, n_seed, c, s)
-        ! Initialize random seed
-        call random_seed(size = n_seed)
-        allocate(seed(n_seed))
-        call random_seed(get=seed)
+        ! No explicit seeding: gfortran gives each thread its own generator
+        ! state, and starts from a different one at each run.
+        !$omp parallel private(c, s)
         
         ! Assign random angular momentum
         !$omp do
@@ -199,8 +193,6 @@ contains
             momentum%z(i) = sign(a, b - s)*c
         end do
         !$omp end do
-        
-        deallocate(seed)
         !$omp end parallel
    
         call kinetic_recalibration(momentum)
