@@ -2,6 +2,7 @@ module IO_Handler
     use Utils
     use Constants, only: Lx, Ly, Lz
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use, intrinsic :: iso_fortran_env, only: iostat_end
     implicit none
     
     ! Default values
@@ -38,10 +39,11 @@ contains
     function count_lines(filename) result(num_lines)
         character(len=*), intent(in) :: filename
         integer :: num_lines, fd, io_stat
+        logical :: file_exists
         num_lines = 0 
         
-        inquire (file=filename, iostat=io_stat)
-        if (io_stat /= 0) then
+        inquire (file=filename, exist=file_exists)
+        if (.not. file_exists) then
             write (stderr, '("Error: Input file ", a, " does not exist")') trim(filename)
             error stop 1
         end if
@@ -56,7 +58,7 @@ contains
             read(fd,* , iostat=io_stat)
             if(io_stat /= 0) then
                 ! Basically EOF reached
-                if(io_stat == -1) then
+                if(io_stat == iostat_end) then
                     exit
                 else
                     write(stderr, '("Error: Reading file ", a, " failed")') trim(filename)
@@ -66,6 +68,7 @@ contains
         
         num_lines = num_lines + 1
         end do
+        close(fd)
     end function count_lines
 
     !> @brief Reads and parses a .xyz file into particle positions
@@ -98,11 +101,9 @@ contains
         logical :: header_is_count
         character(len=255) :: header_line
 
-        inquire (file=filename, iostat=io_stat)
-        if (io_stat /= 0) then
-            write (stderr, '("Error: input file ", a, " does not exist")') trim(filename)
-            error stop 1
-        end if
+        ! Counted before opening the file here, so that it is never opened twice.
+        ! Also stops the program if the file does not exist.
+        file_records = count_lines(filename) - 1
 
         open(newunit=fd, file=filename, status="old", iostat=io_stat, action="read")
         if (io_stat /= 0) then
@@ -122,7 +123,6 @@ contains
         ! the number of particles requested and with the file itself.
         call header_declares_count(header_line, declared_count, header_is_count)
         if (header_is_count) then
-            file_records = count_lines(filename) - 1
             if (declared_count < size) then
                 write(stderr, '("Error: header of ", a, " declares ", i0, " particles but ", i0, &
                                & " were requested")') trim(filename), declared_count, size
@@ -139,7 +139,7 @@ contains
             line_no = line_no + 1
             read(fd, *, iostat=io_stat) type_id, t1, t2, t3
             if (io_stat /= 0) then
-                if (io_stat < 0) then
+                if (io_stat == iostat_end) then
                     write(stderr, '("Error: file ", a, " ended at line ", i0, " (expected ", i0, &
                                    & " particles)")') trim(filename), line_no, size
                 else
@@ -265,22 +265,13 @@ contains
     subroutine init_output_pdb_file(filename)        
         character(len=*), intent(inout) :: filename
         integer :: io_stat, fd
-        character(len=10) :: file_status
-
-        file_status = "replace"
 
         if(len_trim(filename) == 0) then
             filename = default_pdb_file
         end if
 
-        inquire(file=filename, iostat=io_stat)
-        if(io_stat /= 0) then
-            file_status = "new" 
-        end if
-        
-        file_status = trim(file_status)
-
-        open(newunit=fd, file=filename, status=file_status, iostat=io_stat, &
+        ! "replace" also creates the file if it does not exist
+        open(newunit=fd, file=filename, status="replace", iostat=io_stat, &
              action="write")
          if(io_stat /= 0) then
             write (stderr, '("Error: Could not open output file ", a, " permission denied")') trim(filename)
@@ -366,22 +357,13 @@ contains
     subroutine init_output_csv_file(filename)        
         character(len=*), intent(inout) :: filename
         integer :: io_stat, fd
-        character(len=10) :: file_status
-
-        file_status = "replace"
 
         if(len_trim(filename) == 0) then
             filename = default_csv_file
         end if
 
-        inquire(file=filename, iostat=io_stat)
-        if(io_stat /= 0) then
-            file_status = "new" 
-        end if
-        
-        file_status = trim(file_status)
-
-        open(newunit=fd, file=filename, status=file_status, iostat=io_stat, &
+        ! "replace" also creates the file if it does not exist
+        open(newunit=fd, file=filename, status="replace", iostat=io_stat, &
              action="write")
          if(io_stat /= 0) then
             write (stderr, '("Error: Could not open output file ", a, " permission denied")') trim(filename)
